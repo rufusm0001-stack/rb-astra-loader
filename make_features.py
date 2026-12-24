@@ -192,34 +192,37 @@ local function kindOk(kind)
 end
 local function waitCollect(pos, timeout)
   if _G.RB_CFG_GATHER_PICKUP == false then return 0 end
-  local deadline = os.clock() + (timeout or 2.8)
+  local deadline = os.clock() + (timeout or 7)
   local idleStart = nil
   local taken = 0
   while os.clock() < deadline do
     local root = hrp()
     if not root then break end
     local drops = workspace:FindFirstChild("Drops")
-    local target = nil
+    local target, bestd = nil, 1e9
     if drops then
       for _, d in ipairs(drops:GetChildren()) do
         local part = partOf(d)
-        if part and (part.Position - pos).Magnitude < 80 then target = part break end
+        if part then
+          local dd = (part.Position - root.Position).Magnitude
+          if dd < 150 and dd < bestd then bestd, target = dd, part end
+        end
       end
     end
     if target then
       travelTo(target.Position + Vector3.new(0, 3, 0))
       pcall(function() Gather:FireServer("take", target) end)
       taken = taken + 1
-      task.wait(0.3)
+      task.wait(0.24)
       idleStart = nil
     else
-      if taken > 0 then
-        if not idleStart then idleStart = os.clock() end
-        if os.clock() - idleStart > 0.7 then break end
-      end
+      if not idleStart then idleStart = os.clock() end
+      if taken > 0 and os.clock() - idleStart > 0.7 then break end
+      if taken == 0 and os.clock() - idleStart > 2.0 then break end
       task.wait(0.15)
     end
   end
+  if taken > 0 and type(_G.RB.log) == "function" then _G.RB.log("gather: collected " .. tostring(taken) .. " drops") end
   return taken
 end
 local function collectNear(root, radius, maxN)
@@ -247,7 +250,7 @@ _G.RB_T_farm_gather = task.spawn(function()
       -- if the node we were hitting died asynchronously, wait for its drops and collect them before moving on
       if lastId and PN.live[lastId] == nil then
         task.wait(0.25)
-        waitCollect(lastPos, 3.0)
+        waitCollect(lastPos, 7.0)
         lastId = nil
       end
       if _G.RB_CFG_GATHER_PICKUP ~= false then collectNear(root, 70, 2) end
@@ -314,7 +317,7 @@ _G.RB_T_farm_gather = task.spawn(function()
         if PN.live[node.id] == nil then
           if _G.RB_CFG_GATHER_PICKUP ~= false then
             task.wait(0.3)
-            waitCollect(pos, 3.0)
+            waitCollect(pos, 7.0)
           end
           lastId = nil
         end
