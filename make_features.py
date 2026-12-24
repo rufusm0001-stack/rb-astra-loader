@@ -1870,12 +1870,12 @@ local dir = p.spawn
 if typeof(dir) ~= "Vector3" then dir = Vector3.new(0, 1, 0) end
 if dir.Magnitude < 0.001 then dir = Vector3.new(0, 1, 0) end
 dir = dir.Unit
-local target = p.center + dir * (p.radius + 6)
+local target = p.center + dir * (p.radius + 30)
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 params.FilterDescendantsInstances = { plr.Character }
 local hit = workspace:Raycast(target + dir * 200, -dir * 500, params)
-local finalPos = hit and (hit.Position + dir * 4) or (target + dir * 4)
+local finalPos = hit and (hit.Position + dir * 4) or target
 r.CFrame = CFrame.new(finalPos)
 if type(_G.RB.log) == "function" then _G.RB.log("planet: tp " .. sel .. " -> " .. tostring(finalPos)) end
 """)
