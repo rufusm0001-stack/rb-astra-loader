@@ -23,6 +23,7 @@ end
 _G.RB_CONFIG = CONFIG
 local alive = true
 local f7_conn = nil
+local REPO = _G.RB_REPO_BASE or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/"
 
 local LOG_MAX = 60
 local logs = {}
@@ -432,7 +433,7 @@ load_ui = function()
   local src
   if _G.RB_UI_SOURCE then src = _G.RB_UI_SOURCE
   else
-    local base = CONFIG.ui_url or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/view.lua"
+    local base = CONFIG.ui_url or (REPO .. "view.lua")
     local ok, res = pcall(function() return game:HttpGet(base, true) end)
     if ok then src = res end
   end
@@ -505,7 +506,7 @@ local oklu, lubody = pcall(function() return http_request(CONFIG.base .. '/lates
 local gotFeat = false
 if oklu then gotFeat = applyFeatLua(lubody) end
 if not gotFeat then
-  local fok, fbody = pcall(function() return game:HttpGet('https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/features.lua', true) end)
+  local fok, fbody = pcall(function() return game:HttpGet(REPO .. 'features.lua', true) end)
   if fok then gotFeat = applyFeatLua(fbody) end
 end
 load_ui()

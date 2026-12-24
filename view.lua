@@ -5,7 +5,7 @@
 -- Action code runs via loadstring; _G.RB_LAST_VALUE holds the control value.
 
 local RB = _G.RB or {}
-local REPO = "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/"
+local REPO = _G.RB_REPO_BASE or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/"
 
 if type(_G.RB_UI_DESTROY) == "function" then pcall(_G.RB_UI_DESTROY) end
 
