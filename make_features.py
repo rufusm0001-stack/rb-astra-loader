@@ -160,7 +160,7 @@ local function travelTo(dest, speed)
   end
   r0.Anchored = true
   local spd = 110
-  local maxRise = 45
+  local maxRise = 110
   local lastClimbLog = 0
   local tPrev = os.clock() - 0.016
   local tStart = os.clock()
@@ -255,9 +255,9 @@ local function travelTo(dest, speed)
       local gy = groundYAt(np.X, np.Z, cur.Y)
       if gy and math.abs(gy - g0) > 3.0 then
         local clearY = gy + 3
-        for k = 1, 8 do
-          local sx = cur.X + dir.X * (k * 5)
-          local sz = cur.Z + dir.Z * (k * 5)
+        for k = 1, 12 do
+          local sx = cur.X + dir.X * (k * 8)
+          local sz = cur.Z + dir.Z * (k * 8)
           local sgy = groundYAt(sx, sz, cur.Y)
           if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
         end
@@ -2362,7 +2362,7 @@ local function travelToPos(dest)
   end
   r0.Anchored = true
   local spd = 110
-  local maxRise = 45
+  local maxRise = 110
   local lastClimbLog = 0
   local tPrev = os.clock() - 0.016
   local tStart = os.clock()
@@ -2457,9 +2457,9 @@ local function travelToPos(dest)
       local gy = groundYAt(np.X, np.Z, cur.Y)
       if gy and math.abs(gy - g0) > 3.0 then
         local clearY = gy + 3
-        for k = 1, 8 do
-          local sx = cur.X + dir.X * (k * 5)
-          local sz = cur.Z + dir.Z * (k * 5)
+        for k = 1, 12 do
+          local sx = cur.X + dir.X * (k * 8)
+          local sz = cur.Z + dir.Z * (k * 8)
           local sgy = groundYAt(sx, sz, cur.Y)
           if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
         end
@@ -2922,7 +2922,7 @@ local function gatherRaw(name)
     if not reachOk and dNodeNow <= 14 then reachOk = true end
     if type(_G.RB.log) == "function" then _G.RB.log(("gather %s: node=%s dist=%.1f reach=%s standD=%.1f ok=%s"):format(tostring(name), tostring(nid), dNodeNow, tostring(reachN), dH, tostring(reachOk))) end
     if not reachOk then
-      _G.RB_BAD_NODES[nid] = os.clock() + 8
+      _G.RB_BAD_NODES[nid] = os.clock() + 60
       if type(_G.RB.log) == "function" then _G.RB.log("gear: unreachable " .. tostring(kind) .. " - next node") end
       task.wait(0.15)
     else
@@ -3594,6 +3594,11 @@ for _, tn in ipairs({ "RB_T_gear_auto", "RB_T_farm_gather", "RB_T_farm_drops", "
   local t = _G[tn]
   if t then pcall(task.cancel, t); _G[tn] = nil end
 end
+do
+  local ch0 = plr.Character
+  local r0 = ch0 and ch0:FindFirstChild("HumanoidRootPart")
+  if r0 and r0.Anchored then pcall(function() r0.Anchored = false end) end
+end
 _G.RB_CFG_GATHER_ON = false
 _G.RB_CFG_GEARAUTO_ON = true
 if type(_G.RB.log) == "function" then _G.RB.log("gear auto: started (other movers cancelled)") end
@@ -3835,7 +3840,7 @@ _G.RB_T_gear_auto = task.spawn(function()
 end)
 table.insert(_G.RB_GEAR_RUNNERS, _G.RB_T_gear_auto)
 """,
-    onDisable=r"for _, t in ipairs(_G.RB_GEAR_RUNNERS or {}) do pcall(task.cancel, t) end _G.RB_GEAR_RUNNERS = {} if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end _G.RB_CFG_GEARAUTO_ON = false")
+    onDisable=r"for _, t in ipairs(_G.RB_GEAR_RUNNERS or {}) do pcall(task.cancel, t) end _G.RB_GEAR_RUNNERS = {} if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end local c0 = game:GetService('Players').LocalPlayer.Character local r0 = c0 and c0:FindFirstChild('HumanoidRootPart') if r0 and r0.Anchored then pcall(function() r0.Anchored = false end) end _G.RB_CFG_GEARAUTO_ON = false")
 
 add(id="gear_craft_item", type="dropdown", tab="GEAR", label="Craft single item",
     description="Pick what to craft at a station", default="StoneAxe",

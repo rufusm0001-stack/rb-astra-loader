@@ -25,7 +25,7 @@ local alive = true
 local f7_conn = nil
 local REPO = _G.RB_REPO_BASE or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/"
 
-local LOG_MAX = 60
+local LOG_MAX = 500
 local logs = {}
 local stats = { instances = 0, prompts = 0, remotes = 0, ui = 0, events = 0, last_dump = 0 }
 
