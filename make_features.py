@@ -80,13 +80,18 @@ _G.RB_T_farm_gather = task.spawn(function()
         task.wait(0.16)
         local kind = node.kind
         if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
+          local ch = char()
+          if ch and (tonumber(ch:GetAttribute("Carrying")) or 0) > 0 then
+            pcall(function() Gather:FireServer("drop", true) end)
+            task.wait(0.45)
+          end
           local power = tonumber(_G.RB_CFG_HITPOWER) or 3
           pcall(function() Gather:FireServer("hit", node.id, power) end)
         else
           for _, d in ipairs(workspace:GetDescendants()) do
             if d:IsA("ProximityPrompt") and d.Enabled then
               local at = string.lower(tostring(d.ActionText or ""))
-              if at:find("pick") or at:find("harvest") then firePrompt(d) break end
+              if (at:find("pick up") or at:find("pick berries") or at:find("harvest")) and not at:find("job") then firePrompt(d) break end
             end
           end
         end
@@ -114,7 +119,7 @@ _G.RB_T_farm_prompts = task.spawn(function()
       for _, d in ipairs(workspace:GetDescendants()) do
         if d:IsA("ProximityPrompt") and d.Enabled then
           local at = string.lower(tostring(d.ActionText or ""))
-          if at:find("pick") or at:find("harvest") then
+          if (at:find("pick up") or at:find("pick berries") or at:find("harvest")) and not at:find("job") then
             local pp = promptPos(d)
             if pp and (pp - r.Position).Magnitude < 40 then
               r.CFrame = CFrame.new(pp + Vector3.new(0, 4, 0))
@@ -482,6 +487,13 @@ _G.RB_T_player_antiafk = task.spawn(function()
 end)
 """,
     onDisable=r"if _G.RB_T_player_antiafk then pcall(task.cancel, _G.RB_T_player_antiafk) _G.RB_T_player_antiafk = nil end")
+
+add(id="player_drop_carry", type="button", tab="PLAYER", label="Drop carried items (arms full fix)",
+    description="Fires Gather drop so you can chop again",
+    onClick=r"""
+local Gather = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Gather")
+pcall(function() Gather:FireServer("drop", true) end)
+""")
 
 add(id="player_copy_pos", type="button", tab="PLAYER", label="Copy position to clipboard",
     onClick=COMMON + r"""
@@ -907,9 +919,15 @@ local function gatherRaw(name)
       r.CFrame = CFrame.new(best.node.cf.Position + Vector3.new(0, 4, 0))
       task.wait(0.2)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
+        local c0 = plr.Character
+        if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
+          pcall(function() Gather:FireServer("drop", true) end)
+          task.wait(0.45)
+        end
         pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
       else
-        firePromptMatch("pick")
+        firePromptMatch("pick berries")
+        firePromptMatch("pick up")
         firePromptMatch("harvest")
       end
       task.wait(0.4)
