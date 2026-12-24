@@ -2531,12 +2531,8 @@ local function pickLevel()
   scan(plr:FindFirstChild("Backpack"))
   return best
 end
-local function canMineNode(v)
-  local need = 0
-  pcall(function() need = PN.mineNeed and PN.mineNeed(v.node) or 0 end)
-  need = tonumber(need) or 0
-  return need <= pickLevel()
-end
+local canMineNode
+
 local PlanetG = require(game:GetService("ReplicatedStorage").Shared.Planet)
 local function elevDiffG(pos, rootPos)
   local ok, c = pcall(function() return PlanetG.nearest(pos).center end)
@@ -2587,6 +2583,15 @@ local function bestPickaxe()
   local key = bestToolKey("pickaxe")
   if not key then return nil, 0 end
   return key, toolScore(key, "pickaxe")
+end
+canMineNode = function(v)
+  local need = 0
+  pcall(function() need = PN.mineNeed and PN.mineNeed(v.node) or 0 end)
+  need = tonumber(need) or 0
+  local lv = pickLevel()
+  local _, invLv = bestPickaxe()
+  if (tonumber(invLv) or 0) > lv then lv = tonumber(invLv) or lv end
+  return need <= lv
 end
 local function equipPickaxe()
   return equipToolKind("pickaxe")
