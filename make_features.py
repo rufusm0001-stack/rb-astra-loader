@@ -2734,11 +2734,16 @@ local function smeltIngot(oreKey, ingotKey)
   return (invCount(ingotKey) or 0) > 0
 end
 local ensureItem
-ensureItem = function(key, depth)
+ensureItem = function(key, depth, wantQty)
   depth = depth or 0
+  wantQty = tonumber(wantQty) or 1
   if depth > 4 or not key then return false end
   local def = defs[key] or {}
-  if hasItem(key) then return true end
+  if wantQty <= 1 then
+    if hasItem(key) then return true end
+  else
+    if (invCount(key) or 0) >= wantQty then return true end
+  end
   if def.job and tostring(plr:GetAttribute("Job") or "") ~= tostring(def.job) then
     local Jobs = RS:WaitForChild("Remotes"):WaitForChild("Jobs")
     -- need to be at the Job Board for the job change to be accepted
@@ -2777,14 +2782,15 @@ ensureItem = function(key, depth)
       if type(_G.RB.log) == "function" then _G.RB.log("gear: crafting Stone Pickaxe first for faster ore mining") end
       ensureItem("StonePickaxe", depth + 1)
     end
-    for attempt = 1, 3 do
-      if (invCount(key) or 0) > 0 or hasItem(key) then return true end
+    for attempt = 1, math.max(3, wantQty * 2) do
+      if (invCount(key) or 0) >= wantQty then return true end
+      if wantQty <= 1 and hasItem(key) then return true end
       if (invCount(ore) or 0) <= 0 then gatherRaw(ore); task.wait(0.25) end
       if (invCount(ore) or 0) <= 0 then gatherRaw(ore); task.wait(0.25) end
-      if smeltIngot(ore, key) then return true end
+      if smeltIngot(ore, key) then task.wait(0.2) end
       task.wait(0.3)
     end
-    return hasItem(key)
+    return (invCount(key) or 0) >= wantQty or (wantQty <= 1 and hasItem(key))
   end
   if def.cost then
     local station = "craftingtable"
@@ -2802,9 +2808,10 @@ ensureItem = function(key, depth)
         tries = tries + 1
         local haveNow = invCount(mat) or 0
         if haveNow >= qty then break end
+        local needNow = qty - haveNow
         local okG = false
-        if INGOT_ORE[mat] then okG = ensureItem(mat, depth + 1)
-        elseif defs[mat] and defs[mat].cost then okG = ensureItem(mat, depth + 1)
+        if INGOT_ORE[mat] then okG = ensureItem(mat, depth + 1, needNow)
+        elseif defs[mat] and defs[mat].cost then okG = ensureItem(mat, depth + 1, needNow)
         else okG = gatherRaw(mat) end
         task.wait(0.16)
         if not okG then break end
@@ -2839,12 +2846,16 @@ ensureItem = function(key, depth)
         end
       end
     end
-    pcall(function() Gather:FireServer("craft", key) end)
-    task.wait(0.8)
-    return hasItem(key)
+    local needCraft = math.max(1, wantQty - (invCount(key) or 0))
+    for craftI = 1, math.min(needCraft, 20) do
+      if (invCount(key) or 0) >= wantQty or (wantQty <= 1 and hasItem(key)) then break end
+      pcall(function() Gather:FireServer("craft", key) end)
+      task.wait(0.8)
+    end
+    return (invCount(key) or 0) >= wantQty or (wantQty <= 1 and hasItem(key))
   end
   gatherRaw(key)
-  return hasItem(key)
+  return (invCount(key) or 0) >= wantQty or (wantQty <= 1 and hasItem(key))
 end
 """
 
