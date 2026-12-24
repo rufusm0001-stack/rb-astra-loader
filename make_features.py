@@ -3020,6 +3020,54 @@ local function lightForge(fo)
       pcall(function() Gather:FireServer("take", best) end)
       task.wait(0.45)
     end
+    if not carryingLog() then
+      -- no Log drop: chop the nearest tree for a Log
+      local tree, td = nil, 1e9
+      local r0b = root()
+      for _, v in pairs(PN.live) do
+        if type(v) == "table" and v.node and v.node.kind == "tree" and r0b then
+          local d = (v.node.cf.Position - r0b.Position).Magnitude
+          if d < td then td, tree = d, v end
+        end
+      end
+      if tree then
+        local npos = tree.node.cf.Position
+        local r0c = root()
+        if r0c then
+          local st = npos + tree.node.cf.LookVector * 2.4
+          travelToPos(Vector3.new(st.X, npos.Y + 3, st.Z))
+          equipToolKind("axe")
+          local dummy = Instance.new("Part")
+          dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
+          dummy.CFrame = CFrame.lookAt(npos + Vector3.new(0, 2, 0) + tree.node.cf.LookVector * 1.5, npos + Vector3.new(0, 2, 0))
+          dummy.Parent = workspace
+          for hitN = 1, 60 do
+            if PN.live[tree.node.id] == nil then break end
+            pcall(function() GatherHit = nil end)
+            local okg, gg = pcall(getrenv)
+            gg = okg and type(gg) == "table" and gg._G or nil
+            if gg and type(gg.GatherHit) == "function" then pcall(gg.GatherHit, 3, dummy) end
+            task.wait(0.035)
+          end
+          dummy:Destroy()
+          task.wait(0.45)
+          local dr2 = workspace:FindFirstChild("Drops")
+          if dr2 then
+            for _, d in ipairs(dr2:GetChildren()) do
+              if string.lower(tostring(d.Name)) == "log" then
+                local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
+                if part and (part.Position - npos).Magnitude < 90 then
+                  travelToPos(part.Position + Vector3.new(0, 3, 0))
+                  pcall(function() Gather:FireServer("take", part) end)
+                  task.wait(0.45)
+                  break
+                end
+              end
+            end
+          end
+        end
+      end
+    end
   end
   if not carryingLog() then
     if type(_G.RB.log) == "function" then _G.RB.log("gear: need a Log to light " .. fo.model.Name .. " (no Log drop nearby)") end
