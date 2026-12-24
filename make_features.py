@@ -757,11 +757,7 @@ _G.RB_T_auto_eat = task.spawn(function()
     if ch then
       local hunger = hungerNow()
       local th = tonumber(_G.RB_CFG_EAT_THRESHOLD) or 35
-      if hunger <= th then
-        if ch:GetAttribute("Carrying") then
-          pcall(function() Gather:FireServer("drop", true) end)
-          task.wait(0.35)
-        end
+      if hunger <= th and not ch:GetAttribute("Carrying") then
         local bestKey, bestFood = nil, 0
         if type(_G.RB_INV) == "table" then
           for _, e in ipairs(_G.RB_INV) do
@@ -3376,7 +3372,7 @@ add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft sel
     onEnable=GEAR_TIERS_CODE + r"""
 for _, t in ipairs(_G.RB_GEAR_RUNNERS or {}) do pcall(task.cancel, t) end
 _G.RB_GEAR_RUNNERS = {}
-for _, tn in ipairs({ "RB_T_gear_auto", "RB_T_farm_gather", "RB_T_farm_drops", "RB_T_farm_prompts", "RB_T_build_feed", "RB_T_build_place", "RB_T_build_upgrade" }) do
+for _, tn in ipairs({ "RB_T_gear_auto", "RB_T_farm_gather", "RB_T_farm_drops", "RB_T_farm_prompts", "RB_T_build_feed", "RB_T_build_place", "RB_T_build_upgrade", "RB_T_auto_food" }) do
   local t = _G[tn]
   if t then pcall(task.cancel, t); _G[tn] = nil end
 end
