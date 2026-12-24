@@ -40,6 +40,14 @@ local function gameGlobals()
   end
   return _G
 end
+local function invNow()
+  local inv = _G.RB_INV
+  if type(inv) ~= "table" then
+    local gg = gameGlobals()
+    if type(gg) == "table" and type(gg.GatherBag) == "table" then inv = gg.GatherBag; _G.RB_INV = inv end
+  end
+  return inv
+end
 local function combatAttack()
   local gg = gameGlobals()
   if type(gg.CombatAttack) == "function" then
@@ -179,6 +187,7 @@ local function travelTo(dest, speed)
   local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
   local lastT = os.clock()
   local lastDbg = 0
+  local progPos, progT = r0.Position, os.clock()
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -194,6 +203,11 @@ local function travelTo(dest, speed)
       lastDbg = nowT
       local fd = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z).Magnitude
       _G.RB.log(("TRAVELDBG cur=(%.0f,%.0f,%.0f) dest=(%.0f,%.0f,%.0f) fd=%.1f cruise=%.0f dt=%.3f"):format(cur.X, cur.Y, cur.Z, dest.X, dest.Y, dest.Z, fd, cruiseY, dt))
+    end
+    if (cur - progPos).Magnitude > 0.6 then progPos = cur; progT = nowT end
+    if nowT - progT > 3.0 then
+      if type(_G.RB.log) == "function" then _G.RB.log("travel: no progress (stuck) - abort") end
+      return finish(false)
     end
     if attackedNow() then
       if type(_G.RB.log) == "function" then _G.RB.log("travel: ATTACKED - escaping to Town Hall") end
@@ -248,7 +262,7 @@ local function travelTo(dest, speed)
     local d = to.Magnitude
     if d <= 2 then
       if cur.Y > dest.Y + 1.0 then
-        local ny = math.max(dest.Y, cur.Y - 250 * dt)
+        local ny = math.max(dest.Y, cur.Y - 40 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
@@ -341,8 +355,8 @@ local function gatherPickLevel()
     elseif l:find("ironpickaxe") then lv = math.max(lv, 2)
     elseif l:find("pickaxe") then lv = math.max(lv, 1) end
   end
-  if type(_G.RB_INV) == "table" then
-    for _, e in ipairs(_G.RB_INV) do
+  if type(invNow()) == "table" then
+    for _, e in ipairs(invNow()) do
       if type(e) == "table" and (tonumber(e.n) or 0) > 0 then scanKey(e.key) end
     end
   end
@@ -353,8 +367,8 @@ end
 local function equipGatherTool(kind)
   local want = (kind == "tree") and "axe" or "pickaxe"
   local inv = {}
-  if type(_G.RB_INV) == "table" then
-    for _, e in ipairs(_G.RB_INV) do if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then inv[tostring(e.key)] = true end end
+  if type(invNow()) == "table" then
+    for _, e in ipairs(invNow()) do if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then inv[tostring(e.key)] = true end end
   end
   local best, bestS = nil, 0
   for key, _ in pairs(inv) do
@@ -600,16 +614,18 @@ _G.RB_T_farm_gather = task.spawn(function()
                   local tp2 = nd.cf.Position
                   dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + nd.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
                   if gg and type(gg.GatherHit) == "function" then
-                    pcall(gg.GatherHit, 3, dummy)
+                    pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy)
                   else
-                    pcall(function() Gather:FireServer("hit", nd.id, 3) end)
+                    pcall(function() Gather:FireServer("hit", nd.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
                   end
                   hitsDone = hitsDone + 1
                   did = did + 1
                 end
               end
             end
-            if did > 0 and not anyAlive then break end
+            local aliveNow = false
+            for _, tgt in ipairs(targets) do if PN.live[tgt.node.id] ~= nil then aliveNow = true break end end
+            if not aliveNow then break end
             task.wait()
           end
           dummy:Destroy()
@@ -787,8 +803,8 @@ _G.RB_T_auto_eat = task.spawn(function()
       local th = tonumber(_G.RB_CFG_EAT_THRESHOLD) or 35
       if hunger <= th and not ch:GetAttribute("Carrying") then
         local bestKey, bestFood = nil, 0
-        if type(_G.RB_INV) == "table" then
-          for _, e in ipairs(_G.RB_INV) do
+        if type(invNow()) == "table" then
+          for _, e in ipairs(invNow()) do
             if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then
               local def = PN.Items and PN.Items[e.key]
               local fv = def and tonumber(def.food) or 0
@@ -824,8 +840,8 @@ local function hungerNow()
   return tonumber(ch and ch:GetAttribute("Hunger")) or tonumber(plr:GetAttribute("Hunger")) or 100
 end
 local function hasFoodInInv()
-  if type(_G.RB_INV) ~= "table" then return false end
-  for _, e in ipairs(_G.RB_INV) do
+  if type(invNow()) ~= "table" then return false end
+  for _, e in ipairs(invNow()) do
     if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then
       local def = PN.Items and PN.Items[e.key]
       if def and tonumber(def.food) then return true end
@@ -975,8 +991,8 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
   if _G.RB_CHK_NEXT and now < _G.RB_CHK_NEXT then return end
   _G.RB_CHK_NEXT = now + 0.4
   local counts = {}
-  if type(_G.RB_INV) == "table" then
-    for _, e in ipairs(_G.RB_INV) do
+  if type(invNow()) == "table" then
+    for _, e in ipairs(invNow()) do
       if type(e) == "table" and e.key then
         local k = tostring(e.key)
         counts[k] = (counts[k] or 0) + (tonumber(e.n) or 0)
@@ -2277,6 +2293,15 @@ local function tierKey()
 end
 local function root() local c = plr.Character; return c and c:FindFirstChild("HumanoidRootPart") end
 local function hum() local c = plr.Character; return c and c:FindFirstChildOfClass("Humanoid") end
+local function invNow()
+  local inv = _G.RB_INV
+  if type(inv) ~= "table" and type(getrenv) == "function" then
+    local ok, env = pcall(getrenv)
+    local g = ok and type(env) == "table" and (env._G or env)
+    if type(g) == "table" and type(g.GatherBag) == "table" then inv = g.GatherBag; _G.RB_INV = inv end
+  end
+  return inv
+end
 local function groundYAt(x, z, refY)
   do
     local pc = RaycastParams.new()
@@ -2396,6 +2421,7 @@ local function travelToPos(dest, speed)
   local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
   local lastT = os.clock()
   local lastDbg = 0
+  local progPos, progT = r0.Position, os.clock()
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -2411,6 +2437,11 @@ local function travelToPos(dest, speed)
       lastDbg = nowT
       local fd = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z).Magnitude
       _G.RB.log(("TRAVELDBG cur=(%.0f,%.0f,%.0f) dest=(%.0f,%.0f,%.0f) fd=%.1f cruise=%.0f dt=%.3f"):format(cur.X, cur.Y, cur.Z, dest.X, dest.Y, dest.Z, fd, cruiseY, dt))
+    end
+    if (cur - progPos).Magnitude > 0.6 then progPos = cur; progT = nowT end
+    if nowT - progT > 3.0 then
+      if type(_G.RB.log) == "function" then _G.RB.log("travel: no progress (stuck) - abort") end
+      return finish(false)
     end
     if attackedNow() then
       if type(_G.RB.log) == "function" then _G.RB.log("gear travel: ATTACKED - escaping to Town Hall") end
@@ -2465,7 +2496,7 @@ local function travelToPos(dest, speed)
     local d = to.Magnitude
     if d <= 2 then
       if cur.Y > dest.Y + 1.0 then
-        local ny = math.max(dest.Y, cur.Y - 250 * dt)
+        local ny = math.max(dest.Y, cur.Y - 40 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
@@ -2489,7 +2520,7 @@ end
 local function norm(s) return string.lower(string.gsub(tostring(s or ""), "%s+", "")) end
 local function nameFor(key) local d = defs[key]; return norm(d and d.name or key) end
 local function invCount(key)
-  local inv = _G.RB_INV
+  local inv = invNow()
   if type(inv) ~= "table" then return nil end
   local wantKey = string.lower(tostring(key))
   local wantName = nameFor(key)
@@ -2751,8 +2782,8 @@ local function elevDiffG(pos, rootPos)
 end
 local function invKeys()
   local list = {}
-  if type(_G.RB_INV) == "table" then
-    for _, e in ipairs(_G.RB_INV) do
+  if type(invNow()) == "table" then
+    for _, e in ipairs(invNow()) do
       if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then list[tostring(e.key)] = tonumber(e.n) end
     end
   end
@@ -2976,16 +3007,18 @@ local function gatherRaw(name)
                 local tp2 = tgt.node.cf.Position
                 dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + tgt.node.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
                 if type(gg.GatherHit) == "function" then
-                  pcall(gg.GatherHit, 3, dummy)
+                  pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy)
                 else
-                  pcall(function() Gather:FireServer("hit", tid, 3) end)
+                  pcall(function() Gather:FireServer("hit", tid, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
                 end
                 hitsDone = hitsDone + 1
                 did = did + 1
               end
             end
           end
-          if did > 0 and not anyAlive then break end
+          local aliveNow = false
+          for _, tgt in ipairs(targets) do if PN.live[tgt.node.id] ~= nil then aliveNow = true break end end
+          if not aliveNow then break end
           if (invCount(name) or 0) > invStart then break end
           task.wait()
         end
@@ -3241,7 +3274,7 @@ local function lightForge(fo)
             pcall(function() GatherHit = nil end)
             local okg, gg = pcall(getrenv)
             gg = okg and type(gg) == "table" and gg._G or nil
-            if gg and type(gg.GatherHit) == "function" then pcall(gg.GatherHit, 3, dummy) end
+            if gg and type(gg.GatherHit) == "function" then pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy) end
             task.wait(0.035)
           end
           dummy:Destroy()
@@ -3563,8 +3596,8 @@ end
 local function applyBestArmour()
   if not plr.Character then return end
   local inv = {}
-  if type(_G.RB_INV) == "table" then
-    for _, e in ipairs(_G.RB_INV) do
+  if type(invNow()) == "table" then
+    for _, e in ipairs(invNow()) do
       if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then inv[tostring(e.key)] = tonumber(e.n) end
     end
   end
@@ -3651,8 +3684,8 @@ local function directTierNeeds(tk)
 end
 local function ensureHotbar()
   local entries = {}
-  if type(_G.RB_INV) == "table" then
-    for _, e in ipairs(_G.RB_INV) do
+  if type(invNow()) == "table" then
+    for _, e in ipairs(invNow()) do
       if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then entries[#entries + 1] = tostring(e.key) end
     end
   end
@@ -3683,8 +3716,8 @@ local function ensureHotbar()
   local function add(k) if k and not seen[k] then seen[k] = true; order[#order + 1] = k end end
   add(bestP); add(bestA)
   local fresh = {}
-  if type(_G.RB_INV) == "table" then
-    for _, e in ipairs(_G.RB_INV) do
+  if type(invNow()) == "table" then
+    for _, e in ipairs(invNow()) do
       if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then fresh[#fresh + 1] = tostring(e.key) end
     end
   end
