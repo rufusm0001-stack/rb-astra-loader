@@ -1210,6 +1210,32 @@ _G.RB_T_traits_reroll = task.spawn(function()
           if d:IsA("TextButton") and d.Visible and #norm(d.Text) > 0 and string.find(norm(d.Text), w, 1, true) then return d end
         end
       end
+      local function findSeat(nname)
+        local mm = menuGui(); if not mm then return nil end
+        local w = norm(nname or "")
+        if w ~= "" then
+          for _, d in ipairs(mm:GetDescendants()) do
+            if d:IsA("TextButton") and d.Visible then
+              for _, lab in ipairs(d:GetDescendants()) do
+                if lab:IsA("TextLabel") and norm(lab.Text) == w then return d end
+              end
+              if norm(d.Text) == w then return d end
+            end
+          end
+        end
+        return nil
+      end
+      local function seatByIndex(nation)
+        local mm = menuGui(); if not mm or not nation then return nil end
+        local list = {}
+        for _, d in ipairs(mm:GetDescendants()) do
+          if d:IsA("TextButton") and d.Visible and d.Size and d.Size.X.Offset == 205 and d.Size.Y.Offset == 330 then
+            list[#list + 1] = d
+          end
+        end
+        table.sort(list, function(a, b) return a.AbsolutePosition.X < b.AbsolutePosition.X end)
+        return list[nation]
+      end
       local function nationInfo()
         local nation = tonumber(plr:GetAttribute("Nation"))
         if not nation then return nil, nil end
@@ -1229,10 +1255,11 @@ _G.RB_T_traits_reroll = task.spawn(function()
           local pb = findBtn("PLAY")
           if pb then clickEl(pb) task.wait(0.9) end
         end
-        if nname then
-          local seat = findBtn(nname) or findBtnContains(nname)
-          if seat then clickEl(seat) task.wait(0.4) end
-        end
+        local nation2 = nationInfo()
+        local seat = nil
+        if nname then seat = findSeat(nname) end
+        if not seat then seat = seatByIndex(nation or nation2) end
+        if seat then clickEl(seat) task.wait(0.4) end
         eb = findBtn("ENTER") or findBtnContains("ENTER")
         if eb then clickEl(eb) end
         for _ = 1, 16 do if inGame() then break end task.wait(0.5) end
@@ -1243,10 +1270,10 @@ _G.RB_T_traits_reroll = task.spawn(function()
         local pb = findBtn("PLAY")
         if pb then clickEl(pb) task.wait(0.8) end
         local nation, nname = nationInfo()
-        if nname then
-          local seat = findBtn(nname) or findBtnContains(nname)
-          if seat then clickEl(seat) task.wait(0.4) end
-        end
+        local seat = nil
+        if nname then seat = findSeat(nname) end
+        if not seat then seat = seatByIndex(nation) end
+        if seat then clickEl(seat) task.wait(0.4) end
         local eb = findBtn("ENTER") or findBtnContains("ENTER")
         if eb then clickEl(eb) end
         for _ = 1, 10 do if inGame() then break end task.wait(0.5) end
@@ -2041,7 +2068,7 @@ _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function
   local n = 0
   local range = espRangeNodes()
   if rp then
-    local want = _G.RB_CFG_ESP_NODE_KIND or _G.RB_CFG_NODE_KIND or "tree"
+    local want = _G.RB_CFG_ESP_NODE_KIND or "All"
     local perItem = _G.RB_CFG_ESP_ITEMCOLORS ~= false
     for id, v in pairs(PN.live) do
       if n >= 150 then break end
