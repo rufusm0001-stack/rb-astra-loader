@@ -176,12 +176,12 @@ local function travelTo(dest, speed)
     local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
-  local cruiseY = math.max(r0.Position.Y, dest.Y + 12, maxT + 22)
+  local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
   end
-  while os.clock() - tStart < 45 do
+  while os.clock() - tStart < 75 do
     local rr = hrp()
     if not rr then return false end
     local cur = rr.Position
@@ -235,7 +235,7 @@ local function travelTo(dest, speed)
       return finish(false)
     end
     if cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 160 * 0.05), cur.Z)
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * 0.05), cur.Z)
       pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
@@ -248,7 +248,7 @@ local function travelTo(dest, speed)
         local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
         pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
       elseif cur.Y > dest.Y + 1.0 then
-        local ny = math.max(dest.Y, cur.Y - 110 * 0.05)
+        local ny = math.max(dest.Y, cur.Y - 250 * 0.05)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
@@ -2353,12 +2353,12 @@ local function travelToPos(dest, speed)
     local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
-  local cruiseY = math.max(r0.Position.Y, dest.Y + 12, maxT + 22)
+  local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
   end
-  while os.clock() - tStart < 45 do
+  while os.clock() - tStart < 75 do
     local rr = root()
     if not rr then return false end
     local cur = rr.Position
@@ -2412,7 +2412,7 @@ local function travelToPos(dest, speed)
       return finish(false)
     end
     if cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 160 * 0.05), cur.Z)
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * 0.05), cur.Z)
       pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
@@ -2425,7 +2425,7 @@ local function travelToPos(dest, speed)
         local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
         pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
       elseif cur.Y > dest.Y + 1.0 then
-        local ny = math.max(dest.Y, cur.Y - 110 * 0.05)
+        local ny = math.max(dest.Y, cur.Y - 250 * 0.05)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
@@ -3075,7 +3075,8 @@ local function parseUpgradeNeeds(text)
       if type(v) == "table" and v.name then map[itemNorm(v.name)] = k end
     end
   end
-  for seg in string.gmatch(tostring(text or ""), "[^,]+") do
+  local txt = tostring(text or ""):gsub("^%s*[Nn]eeds%s+", "")
+  for seg in string.gmatch(txt, "[^,]+") do
     local qty, nm = string.match(seg, "^%s*(%d+)%s+(.+)$")
     if qty and nm then
       local key = map[itemNorm(nm)] or (nm:gsub("%s+", ""))
@@ -3562,20 +3563,13 @@ local function autoGear()
   end
   local ordered = { t, "Tier 4", "Tier 3", "Tier 2", "Tier 1" }
   local held = tostring(plr.Character:GetAttribute("Held") or "")
-  -- armour is handled by the auto best armour feature; equip best tool from accessible tiers
-  if held == "" or not (inTierKey(held, t) or toolScore(held, "pickaxe") > 0 or toolScore(held, "axe") > 0) then
-    local pick = nil
-    for _, tk in ipairs(ordered) do
-      local list = TIERS[tk] or {}
-      for _, k in ipairs(list) do
-        local d = defs[k]
-        if d and not d.wear and inv[k] then pick = k break end
-      end
-      if pick then break end
-    end
-    if pick then
-      pcall(function() Gather:FireServer("hold", pick) end)
-      task.wait(0.15)
+  local wantP = bestToolKey("pickaxe")
+  if wantP and held ~= wantP then
+    for _ = 1, 3 do
+      pcall(function() Gather:FireServer("hold", wantP) end)
+      task.wait(0.18)
+      held = tostring(plr.Character and plr.Character:GetAttribute("Held") or "")
+      if held == wantP then break end
     end
   end
 end
