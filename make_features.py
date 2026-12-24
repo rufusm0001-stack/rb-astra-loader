@@ -2910,29 +2910,42 @@ local function gatherRaw(name)
           end
         end
         if #targets > 1 and type(_G.RB.log) == "function" then _G.RB.log("gear: multi-hit " .. tostring(#targets) .. " " .. kind .. " nodes") end
-        for hitN = 1, 400 do
+        do
+          local cPre = plr.Character
+          if cPre and (tonumber(cPre:GetAttribute("Carrying")) or 0) > 0 then
+            pcall(function() Gather:FireServer("drop", true) end)
+            task.wait(0.25)
+          end
+        end
+        local hitBudget, lastHitT, hitsDone = 0, os.clock(), 0
+        while hitsDone < 500 do
           if (invCount(name) or 0) > invStart then break end
+          local nowH = os.clock()
+          hitBudget = math.min(hitBudget + (nowH - lastHitT), 0.4)
+          lastHitT = nowH
           local anyAlive = false
-          for _, tgt in ipairs(targets) do
-            local tid = tgt.node.id
-            if PN.live[tid] ~= nil then
-              anyAlive = true
-              local c0 = plr.Character
-              if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
-                pcall(function() Gather:FireServer("drop", true) end)
-                task.wait(0.3)
-              end
-              local tp2 = tgt.node.cf.Position
-              dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + tgt.node.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
-              if type(gg.GatherHit) == "function" then
-                pcall(gg.GatherHit, 3, dummy)
-              else
-                pcall(function() Gather:FireServer("hit", tid, 3) end)
+          local did = 0
+          while hitBudget >= 0.035 and hitsDone < 500 and did < 10 do
+            hitBudget = hitBudget - 0.035
+            for _, tgt in ipairs(targets) do
+              local tid = tgt.node.id
+              if PN.live[tid] ~= nil then
+                anyAlive = true
+                local tp2 = tgt.node.cf.Position
+                dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + tgt.node.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
+                if type(gg.GatherHit) == "function" then
+                  pcall(gg.GatherHit, 3, dummy)
+                else
+                  pcall(function() Gather:FireServer("hit", tid, 3) end)
+                end
+                hitsDone = hitsDone + 1
+                did = did + 1
               end
             end
           end
           if not anyAlive then break end
-          task.wait(0.04)
+          if (invCount(name) or 0) > invStart then break end
+          task.wait()
         end
         dummy:Destroy()
       else
