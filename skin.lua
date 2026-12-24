@@ -829,7 +829,7 @@ function Panel.BuildGui(parent)
 	fit()
 	-- bottom-right drag grip: resize the whole window (persists in _G.RB_UI_SCALE)
 	local grip=box(win,W-32,H-30,26,24,6,"field")
-	label(grip,0,0,26,24,"◢",12,"muted",bold,center)
+	local gripLbl=make("TextLabel",grip,{Size=px(26,24),BackgroundTransparency=1,Text="\u{25E2}",TextSize=12,Font=Enum.Font.GothamBold,TextColor3=Color3.fromRGB(210,200,190),TextXAlignment=Enum.TextXAlignment.Center})
 	grip.ZIndex=50
 	local resizing, resizeStart, resizeBase=false,nil,nil
 	grip.InputBegan:Connect(function(i)
