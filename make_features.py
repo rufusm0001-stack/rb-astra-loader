@@ -98,29 +98,47 @@ local function walkMoveTo(dest)
   local hh = hum()
   local rr = hrp()
   if not hh or not rr then return false end
+  local PathSvc = game:GetService("PathfindingService")
+  local okC = pcall(function()
+    local path = PathSvc:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6, Costs = { Water = 20 } })
+    local okP = pcall(function() path:ComputePathAsync(rr.Position, dest) end)
+    if not okP or path.Status ~= Enum.PathStatus.Success then return false end
+    local wps = path:GetWaypoints()
+    for i = 2, #wps do
+      local wp = wps[i]
+      local t0 = os.clock()
+      local last = hrp() and hrp().Position or rr.Position
+      while os.clock() - t0 < 9 do
+        local r2 = hrp()
+        local h2 = hum()
+        if not r2 or not h2 then return false end
+        if Vector3.new(r2.Position.X - wp.Position.X, 0, r2.Position.Z - wp.Position.Z).Magnitude < 2.6 then break end
+        pcall(function() h2:MoveTo(wp.Position) end)
+        if wp.Action == Enum.PathWaypointAction.Jump then pcall(function() h2.Jump = true end) end
+        task.wait(0.15)
+        local r3 = hrp()
+        if r3 and (r3.Position - last).Magnitude < 0.06 then pcall(function() h2.Jump = true end) end
+        if r3 then last = r3.Position end
+      end
+    end
+  end)
+  local r4 = hrp()
+  if r4 and Vector3.new(r4.Position.X - dest.X, 0, r4.Position.Z - dest.Z).Magnitude < 5 then return true end
+  if type(_G.RB.log) == "function" then _G.RB.log("travel: pathfind fallback walking straight") end
   local t0 = os.clock()
   local lastPos = rr.Position
   local stuckT = 0
-  while os.clock() - t0 < 25 do
-    local rr2 = hrp()
-    if not rr2 then return false end
-    if Vector3.new(rr2.Position.X - dest.X, 0, rr2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
-    local g1 = groundYAt(dest.X, dest.Z, rr2.Position.Y) or (dest.Y and (dest.Y - 3)) or rr2.Position.Y
-    pcall(function() hh:MoveTo(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
-    task.wait(0.25)
-    local rr3 = hrp()
-    if rr3 then
-      if (rr3.Position - lastPos).Magnitude < 0.08 then
-        stuckT = stuckT + 1
-        if stuckT >= 4 then
-          stuckT = 0
-          pcall(function() hh.Jump = true end)
-          task.wait(0.25)
-        end
-      else
-        stuckT = 0
-      end
-      lastPos = rr3.Position
+  while os.clock() - t0 < 15 do
+    local r2 = hrp()
+    local h2 = hum()
+    if not r2 or not h2 then return false end
+    if Vector3.new(r2.Position.X - dest.X, 0, r2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
+    pcall(function() h2:MoveTo(dest) end)
+    task.wait(0.2)
+    local r3 = hrp()
+    if r3 then
+      if (r3.Position - lastPos).Magnitude < 0.06 then stuckT = stuckT + 1; if stuckT >= 4 then stuckT = 0; pcall(function() h2.Jump = true end) task.wait(0.2) end else stuckT = 0 end
+      lastPos = r3.Position
     end
   end
   return false
@@ -2194,29 +2212,47 @@ local function walkMoveToPos(dest)
   local hh = hum()
   local rr = root()
   if not hh or not rr then return false end
+  local PathSvc = game:GetService("PathfindingService")
+  local okC = pcall(function()
+    local path = PathSvc:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 6, Costs = { Water = 20 } })
+    local okP = pcall(function() path:ComputePathAsync(rr.Position, dest) end)
+    if not okP or path.Status ~= Enum.PathStatus.Success then return false end
+    local wps = path:GetWaypoints()
+    for i = 2, #wps do
+      local wp = wps[i]
+      local t0 = os.clock()
+      local last = root() and root().Position or rr.Position
+      while os.clock() - t0 < 9 do
+        local r2 = root()
+        local h2 = hum()
+        if not r2 or not h2 then return false end
+        if Vector3.new(r2.Position.X - wp.Position.X, 0, r2.Position.Z - wp.Position.Z).Magnitude < 2.6 then break end
+        pcall(function() h2:MoveTo(wp.Position) end)
+        if wp.Action == Enum.PathWaypointAction.Jump then pcall(function() h2.Jump = true end) end
+        task.wait(0.15)
+        local r3 = root()
+        if r3 and (r3.Position - last).Magnitude < 0.06 then pcall(function() h2.Jump = true end) end
+        if r3 then last = r3.Position end
+      end
+    end
+  end)
+  local r4 = root()
+  if r4 and Vector3.new(r4.Position.X - dest.X, 0, r4.Position.Z - dest.Z).Magnitude < 5 then return true end
+  if type(_G.RB.log) == "function" then _G.RB.log("gear travel: pathfind fallback walking straight") end
   local t0 = os.clock()
   local lastPos = rr.Position
   local stuckT = 0
-  while os.clock() - t0 < 25 do
-    local rr2 = root()
-    if not rr2 then return false end
-    if Vector3.new(rr2.Position.X - dest.X, 0, rr2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
-    local g1 = groundYAt(dest.X, dest.Z, rr2.Position.Y) or (dest.Y and (dest.Y - 3)) or rr2.Position.Y
-    pcall(function() hh:MoveTo(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
-    task.wait(0.25)
-    local rr3 = root()
-    if rr3 then
-      if (rr3.Position - lastPos).Magnitude < 0.08 then
-        stuckT = stuckT + 1
-        if stuckT >= 4 then
-          stuckT = 0
-          pcall(function() hh.Jump = true end)
-          task.wait(0.25)
-        end
-      else
-        stuckT = 0
-      end
-      lastPos = rr3.Position
+  while os.clock() - t0 < 15 do
+    local r2 = root()
+    local h2 = hum()
+    if not r2 or not h2 then return false end
+    if Vector3.new(r2.Position.X - dest.X, 0, r2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
+    pcall(function() h2:MoveTo(dest) end)
+    task.wait(0.2)
+    local r3 = root()
+    if r3 then
+      if (r3.Position - lastPos).Magnitude < 0.06 then stuckT = stuckT + 1; if stuckT >= 4 then stuckT = 0; pcall(function() h2.Jump = true end) task.wait(0.2) end else stuckT = 0 end
+      lastPos = r3.Position
     end
   end
   return false
