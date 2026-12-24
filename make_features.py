@@ -105,21 +105,18 @@ local function travelTo(dest, speed)
       if not rr then return false end
       local cur = rr.Position
       local to = destCur - cur
-      local d = to.Magnitude
-      if d < 2.2 then break end
+      local flatTo = Vector3.new(to.X, 0, to.Z)
+      local d = flatTo.Magnitude
+      if d < 2.0 then break end
       local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 7))
-      local dir = to / d
+      local dir = flatTo / d
       local newPos = cur + dir * stepLen
-      local flat = Vector3.new(dir.X, 0, dir.Z)
-      if flat.Magnitude > 0.01 then
-        local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
-        local targetY = gy and (gy + 3) or cur.Y
-        local ny = cur.Y + (targetY - cur.Y) * 0.6
-        newPos = Vector3.new(newPos.X, ny, newPos.Z)
-        pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
-      else
-        pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
-      end
+      local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+      local targetY = gy and (gy + 3) or cur.Y
+      local ny = cur.Y + (targetY - cur.Y) * 0.35
+      if ny > cur.Y + 1.5 then ny = cur.Y + 1.5 elseif ny < cur.Y - 1.5 then ny = cur.Y - 1.5 end
+      newPos = Vector3.new(newPos.X, ny, newPos.Z)
+      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
       task.wait()
       local after = hrp()
       if after then
@@ -131,7 +128,7 @@ local function travelTo(dest, speed)
       end
     end
     local fin = hrp()
-    if ok and fin and (fin.Position - destCur).Magnitude < 14 then return true end
+    if ok and fin and Vector3.new(fin.Position.X - destCur.X, 0, fin.Position.Z - destCur.Z).Magnitude < 12 then return true end
     task.wait(0.3)
   end
   if type(_G.RB.log) == "function" then _G.RB.log("travel: failed to reach destination (ground route)") end
@@ -1720,21 +1717,18 @@ local function travelToPos(dest)
       if not rr then return false end
       local cur = rr.Position
       local to = destCur - cur
-      local d = to.Magnitude
-      if d < 2.2 then break end
+      local flatTo = Vector3.new(to.X, 0, to.Z)
+      local d = flatTo.Magnitude
+      if d < 2.0 then break end
       local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 7))
-      local dir = to / d
+      local dir = flatTo / d
       local newPos = cur + dir * stepLen
-      local flat = Vector3.new(dir.X, 0, dir.Z)
-      if flat.Magnitude > 0.01 then
-        local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
-        local targetY = gy and (gy + 3) or cur.Y
-        local ny = cur.Y + (targetY - cur.Y) * 0.6
-        newPos = Vector3.new(newPos.X, ny, newPos.Z)
-        pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
-      else
-        pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
-      end
+      local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+      local targetY = gy and (gy + 3) or cur.Y
+      local ny = cur.Y + (targetY - cur.Y) * 0.35
+      if ny > cur.Y + 1.5 then ny = cur.Y + 1.5 elseif ny < cur.Y - 1.5 then ny = cur.Y - 1.5 end
+      newPos = Vector3.new(newPos.X, ny, newPos.Z)
+      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
       task.wait()
       local after = root()
       if after then
@@ -1746,7 +1740,7 @@ local function travelToPos(dest)
       end
     end
     local fin = root()
-    if ok and fin and (fin.Position - destCur).Magnitude < 14 then return true end
+    if ok and fin and Vector3.new(fin.Position.X - destCur.X, 0, fin.Position.Z - destCur.Z).Magnitude < 12 then return true end
     task.wait(0.3)
   end
   if type(_G.RB.log) == "function" then _G.RB.log("gear travel: failed to reach destination") end
