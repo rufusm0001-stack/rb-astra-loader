@@ -327,6 +327,23 @@ local function elevDiff(pos, rootPos)
 end
 local AGItems = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Items"))
 local AGdefs = AGItems.def or AGItems
+local function gatherPickLevel()
+  local lv = 0
+  local function scanKey(k)
+    local l = string.lower(tostring(k or "")):gsub("%s+", "")
+    if l:find("crystalpickaxe") or l:find("starmetalpickaxe") then lv = math.max(lv, 3)
+    elseif l:find("ironpickaxe") then lv = math.max(lv, 2)
+    elseif l:find("pickaxe") then lv = math.max(lv, 1) end
+  end
+  if type(_G.RB_INV) == "table" then
+    for _, e in ipairs(_G.RB_INV) do
+      if type(e) == "table" and (tonumber(e.n) or 0) > 0 then scanKey(e.key) end
+    end
+  end
+  local c = char()
+  if c then scanKey(c:GetAttribute("Held")) end
+  return lv
+end
 local function equipGatherTool(kind)
   local want = (kind == "tree") and "axe" or "pickaxe"
   local inv = {}
@@ -344,9 +361,17 @@ local function equipGatherTool(kind)
     end
   end
   local c = char()
-  if best and c and tostring(c:GetAttribute("Held") or "") ~= best then
-    pcall(function() Gather:FireServer("hold", best) end)
-    task.wait(0.12)
+  if c and (tonumber(c:GetAttribute("Carrying")) or 0) > 0 then
+    pcall(function() Gather:FireServer("drop", true) end)
+    task.wait(0.25)
+  end
+  if best then
+    for _ = 1, 4 do
+      pcall(function() Gather:FireServer("hold", best) end)
+      task.wait(0.16)
+      c = char()
+      if c and tostring(c:GetAttribute("Held") or "") == best then break end
+    end
   end
 end
 local function isCarryDrop(d)
@@ -465,10 +490,7 @@ _G.RB_T_farm_gather = task.spawn(function()
           if v.node.kind == "crystal" or v.node.kind == "ore" then
             local need = 0
             pcall(function() need = PN.mineNeed and PN.mineNeed(v.node) or 0 end)
-            local have = 0
-            for _, cont in ipairs({ char(), plr:FindFirstChild("Backpack") }) do
-              if cont then for _, t in ipairs(cont:GetChildren()) do if t:IsA("Tool") then local l = string.lower(t.Name):gsub("%s+", "") if l:find("crystalpickaxe") or l:find("starmetalpickaxe") then have = math.max(have, 3) elseif l:find("ironpickaxe") then have = math.max(have, 2) elseif l:find("pickaxe") then have = math.max(have, 1) end end end end
-            end
+            local have = gatherPickLevel()
             if (tonumber(need) or 0) > have then skip = true end
           end
           if not skip then
@@ -543,7 +565,7 @@ _G.RB_T_farm_gather = task.spawn(function()
                   if k2 == "crystal" or k2 == "ore" then
                     local need = 0
                     pcall(function() need = PN.mineNeed and PN.mineNeed(v2.node) or 0 end)
-                    if (tonumber(need) or 0) > 0 then okSkip = true end
+                    if (tonumber(need) or 0) > gatherPickLevel() then okSkip = true end
                   end
                   if not okSkip then
                     local reach2 = 3
@@ -555,28 +577,33 @@ _G.RB_T_farm_gather = task.spawn(function()
             end
           end
           if #targets > 1 and type(_G.RB.log) == "function" then _G.RB.log("gather: multi-hit " .. tostring(#targets)) end
-          for hitN = 1, 220 do
+          local hitBudget, lastHitT, hitsDone = 0, os.clock(), 0
+          while hitsDone < 500 do
+            local nowH = os.clock()
+            hitBudget = math.min(hitBudget + (nowH - lastHitT), 0.4)
+            lastHitT = nowH
             local anyAlive = false
-            for _, tgt in ipairs(targets) do
-              local nd = tgt.node
-              if PN.live[nd.id] ~= nil then
-                anyAlive = true
-                local ch2 = char()
-                if ch2 and (tonumber(ch2:GetAttribute("Carrying")) or 0) > 0 then
-                  pcall(function() Gather:FireServer("drop", true) end)
-                  task.wait(0.3)
-                end
-                local tp2 = nd.cf.Position
-                dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + nd.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
-                if gg and type(gg.GatherHit) == "function" then
-                  pcall(gg.GatherHit, 3, dummy)
-                else
-                  pcall(function() Gather:FireServer("hit", nd.id, 3) end)
+            local did = 0
+            while hitBudget >= 0.035 and hitsDone < 500 and did < 10 do
+              hitBudget = hitBudget - 0.035
+              for _, tgt in ipairs(targets) do
+                local nd = tgt.node
+                if PN.live[nd.id] ~= nil then
+                  anyAlive = true
+                  local tp2 = nd.cf.Position
+                  dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + nd.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
+                  if gg and type(gg.GatherHit) == "function" then
+                    pcall(gg.GatherHit, 3, dummy)
+                  else
+                    pcall(function() Gather:FireServer("hit", nd.id, 3) end)
+                  end
+                  hitsDone = hitsDone + 1
+                  did = did + 1
                 end
               end
             end
-            if not anyAlive then break end
-            task.wait(0.035)
+            if did > 0 and not anyAlive then break end
+            task.wait()
           end
           dummy:Destroy()
         else
