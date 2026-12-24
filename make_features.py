@@ -2800,7 +2800,7 @@ local function gatherRaw(name)
       for _, d in ipairs(drops:GetChildren()) do
         if isCarryDrop(d) and itemNorm(d.Name) == want then
           local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
-          if part then
+          if part and (part.Position - rr.Position).Magnitude < 80 then
             if (part.Position - rr.Position).Magnitude > 12 then travelToPos(part.Position + Vector3.new(0, 3, 0)) end
             pcall(function() Gather:FireServer("take", part) end)
             task.wait(0.25)
