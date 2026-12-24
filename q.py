@@ -30,7 +30,14 @@ def queue(kind, **kw):
     tmp = CMDS + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cmds, f, ensure_ascii=False)
-    os.replace(tmp, CMDS)
+    for _try in range(20):
+        try:
+            os.replace(tmp, CMDS)
+            break
+        except PermissionError:
+            time.sleep(0.15)
+    else:
+        raise
     return nid
 
 

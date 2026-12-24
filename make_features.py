@@ -2518,6 +2518,7 @@ local function upgradeStation(station)
     end
   end
   if best then
+    _G.RB_UPGRADE_NEEDS = tostring(best.ObjectText or "")
     if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, best) else
       pcall(function() if best.InputHoldBegin then best:InputHoldBegin() end end)
       task.wait(math.clamp(tonumber(best.HoldDuration) or 0.05, 0.02, 0.4))
@@ -3202,7 +3203,7 @@ ensureItem = function(key, depth, wantQty)
           end
         end
         if lv < needLv then
-          if type(_G.RB.log) == "function" then _G.RB.log(("%s still Lv %d/%d - need upgrade materials"):format(station, lv, needLv)) end
+          if type(_G.RB.log) == "function" then _G.RB.log(("%s still Lv %d/%d - upgrade needs: %s"):format(station, lv, needLv, tostring(_G.RB_UPGRADE_NEEDS or "?"))) end
         end
       end
     end
@@ -3340,6 +3341,19 @@ local function autoGear()
     end
   end
 end
+local function directTierNeeds(tk)
+  local need = {}
+  for _, k in ipairs(TIERS[tk] or {}) do
+    local d = defs[k]
+    if d and type(d.cost) == "table" then
+      for _, c in ipairs(d.cost) do
+        local m = tostring(c[1])
+        if m ~= "SteelIngot" then need[m] = (need[m] or 0) + (tonumber(c[2]) or 1) end
+      end
+    end
+  end
+  return need
+end
 local function gearMain()
   local t = tierKey()
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
@@ -3352,6 +3366,35 @@ local function gearMain()
     end
     passes = passes + 1
     pcall(autoGear)
+    if t == "Tier 4" then
+      if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: ensuring Iron Pickaxe / Crystal Pickaxe and recipe mats") end
+      ensureItem("IronPickaxe", 0, 1)
+      ensureItem("CrystalPickaxe", 0, 1)
+      local needs = directTierNeeds(t)
+      local order = {}
+      for mat, qty in pairs(needs) do order[#order + 1] = { mat = mat, qty = qty } end
+      table.sort(order, function(a, b) return a.qty > b.qty end)
+      for _, e in ipairs(order) do
+        local haveNow = invCount(e.mat) or 0
+        if haveNow < e.qty then
+          local okP = ensureItem(e.mat, 0, e.qty)
+          if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: " .. e.mat .. " -> " .. tostring(invCount(e.mat) or 0) .. "/" .. tostring(e.qty) .. (okP and " ok" or " pending")) end
+        end
+      end
+      local missT = {}
+      if not hasItem("IronPickaxe") then missT[#missT + 1] = "IronPickaxe" end
+      if not hasItem("CrystalPickaxe") then missT[#missT + 1] = "CrystalPickaxe" end
+      local missM = {}
+      for mat, qty in pairs(needs) do
+        local h = invCount(mat) or 0
+        if h < qty then missM[#missM + 1] = mat .. " " .. h .. "/" .. qty end
+      end
+      if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: tools=" .. (#missT > 0 and table.concat(missT, ",") or "ok") .. " mats=" .. (#missM > 0 and table.concat(missM, ", ") or "ok")) end
+      if #missT == 0 and #missM == 0 then
+        if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prereqs ready! blocker: SteelIngot x91 needs Starmetal Ore from another planet") end
+        break
+      end
+    end
     local done = 0
     for _, key in ipairs(TIERS[t] or {}) do
       local ok = ensureItem(key, 0)
