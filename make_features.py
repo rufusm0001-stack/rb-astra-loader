@@ -515,7 +515,7 @@ _G.RB_T_farm_gather = task.spawn(function()
             end
           end
           if #targets > 1 and type(_G.RB.log) == "function" then _G.RB.log("gather: multi-hit " .. tostring(#targets)) end
-          for hitN = 1, 60 do
+          for hitN = 1, 220 do
             local anyAlive = false
             for _, tgt in ipairs(targets) do
               local nd = tgt.node
@@ -2765,7 +2765,7 @@ local function gatherRaw(name)
             end
           end
           if not anyAlive then break end
-          task.wait(0.035)
+          task.wait(0.04)
         end
         dummy:Destroy()
       else
