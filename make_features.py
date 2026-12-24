@@ -121,6 +121,7 @@ local function travelTo(dest, speed)
     end
     local n = 0
     local ok = true
+    local hops = 0
     local tPrev = os.clock() - 0.016
     while n < 4000 do
       n = n + 1
@@ -155,17 +156,35 @@ local function travelTo(dest, speed)
           if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
           local s2 = stepLen * ratio
           if s2 < 0.05 then
-            ok = false
-            if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-            break
+            if hops < 8 then
+              hops = hops + 1
+              local hopY = math.min(math.max(dg, 2), 8)
+              local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
+              pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
+              pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+              task.wait(0.1)
+            else
+              ok = false
+              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+              break
+            end
           end
           newPos, gy = probe(s2)
           if gy then
             dg = gy - g0
             if dg > maxUp * 1.4 or -dg > maxDown * 1.4 then
-              ok = false
-              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-              break
+              if hops < 8 then
+                hops = hops + 1
+                local hopY = math.min(math.max(dg, 2), 8)
+                local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
+                pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
+                pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+                task.wait(0.1)
+              else
+                ok = false
+                if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+                break
+              end
             end
           end
         end
@@ -2221,6 +2240,7 @@ local function travelToPos(dest)
     end
     local n = 0
     local ok = true
+    local hops = 0
     local tPrev = os.clock() - 0.016
     while n < 4000 do
       n = n + 1
@@ -2255,17 +2275,35 @@ local function travelToPos(dest)
           if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
           local s2 = stepLen * ratio
           if s2 < 0.05 then
-            ok = false
-            if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-            break
+            if hops < 8 then
+              hops = hops + 1
+              local hopY = math.min(math.max(dg, 2), 8)
+              local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
+              pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
+              pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+              task.wait(0.1)
+            else
+              ok = false
+              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+              break
+            end
           end
           newPos, gy = probe(s2)
           if gy then
             dg = gy - g0
             if dg > maxUp * 1.4 or -dg > maxDown * 1.4 then
-              ok = false
-              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-              break
+              if hops < 8 then
+                hops = hops + 1
+                local hopY = math.min(math.max(dg, 2), 8)
+                local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
+                pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
+                pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+                task.wait(0.1)
+              else
+                ok = false
+                if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+                break
+              end
             end
           end
         end
