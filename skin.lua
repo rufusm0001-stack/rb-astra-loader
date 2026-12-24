@@ -791,7 +791,7 @@ function Panel.BuildGui(parent)
 	-- Keep the window center in viewport pixels, independent of its content scale.
 	local offset=Vector2.zero
 	local windowMotion,anchorMotion
-	local userScale=math.clamp(tonumber(_G.RB_UI_SCALE) or 0.85,0.4,1.25)
+	local userScale=math.clamp(tonumber(_G.RB_UI_SCALE) or 0.65,0.35,1.25)
 	local function fit(animate)
 		local size=root.AbsoluteSize
 		if size.X<=0 or size.Y<=0 then return end
@@ -823,10 +823,29 @@ function Panel.BuildGui(parent)
 			fit()
 		end)
 	end
-	frame(header,0,0,358,TOP).InputBegan:Connect(grab)
-	frame(side,0,0,SIDE,TOP).InputBegan:Connect(grab)
+	local hdrag=frame(header,0,0,358,TOP)
+	hdrag.Active=true
+	hdrag.ZIndex=40
+	hdrag.InputBegan:Connect(grab)
+	local sdrag=frame(side,0,0,SIDE,TOP)
+	sdrag.Active=true
+	sdrag.ZIndex=40
+	sdrag.InputBegan:Connect(grab)
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
+	local function zoomBtn(x,txt,delta)
+		local b=make("TextButton",win,{Position=px(x,H-30),Size=px(24,24),BackgroundColor3=rgb(55,45,42),BorderSizePixel=0,Text=txt,TextSize=15,Font=bold,TextColor3=rgb(220,212,205),AutoButtonColor=false,ZIndex=50})
+		round(b,6)
+		b.Activated:Connect(function()
+			local base=math.min(root.AbsoluteSize.X/(W+24),root.AbsoluteSize.Y/(H+24))
+			userScale=math.clamp(userScale+delta,0.35,math.min(1.25,base))
+			_G.RB_UI_SCALE=userScale
+			fit(false)
+		end)
+		return b
+	end
+	zoomBtn(W-92,"\u{2212}",-0.1)
+	zoomBtn(W-62,"+",0.1)
 	-- bottom-right drag grip: resize the whole window (persists in _G.RB_UI_SCALE)
 	local grip=box(win,W-32,H-30,26,24,6,"field")
 	local gripLbl=make("TextLabel",grip,{Size=px(26,24),BackgroundTransparency=1,Text="\u{25E2}",TextSize=12,Font=Enum.Font.GothamBold,TextColor3=Color3.fromRGB(210,200,190),TextXAlignment=Enum.TextXAlignment.Center})
