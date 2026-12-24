@@ -88,6 +88,19 @@ end
 local function travelTo(dest, speed)
   local r0 = hrp()
   if not r0 or not dest then return false end
+  do
+    local rz = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z)
+    if rz.Magnitude <= 25 then
+      local g0 = groundYAt(r0.Position.X, r0.Position.Z, r0.Position.Y) or (r0.Position.Y - 3)
+      local g1 = groundYAt(dest.X, dest.Z, r0.Position.Y) or dest.Y or g0
+      local np = Vector3.new(dest.X, r0.Position.Y + (g1 - g0), dest.Z)
+      local dir = rz.Magnitude > 0.05 and rz.Unit or Vector3.new(0, 0, -1)
+      pcall(function() r0.CFrame = CFrame.lookAt(np, np + dir) end)
+      pcall(function() r0.AssemblyLinearVelocity = Vector3.zero end)
+      task.wait(0.06)
+      return true
+    end
+  end
   speed = tonumber(speed) or 300
   for attempt = 1, 3 do
     local rr0 = hrp()
@@ -125,8 +138,8 @@ local function travelTo(dest, speed)
       local newPos, gy = probe(stepLen)
       if gy then
         local dg = gy - g0
-        local maxUp = 12 * dtStep
-        local maxDown = 20 * dtStep
+        local maxUp = 20 * dtStep
+        local maxDown = 30 * dtStep
         if dg > maxUp or -dg > maxDown then
           local ratio = 1
           if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
@@ -915,17 +928,18 @@ _G.RB_T_combat_aura = task.spawn(function()
         if r2 then
           local to = best.Position - r2.Position
           local dist = to.Magnitude
-          if dist > 3 then
-            local dir = Vector3.new(to.X, 0, to.Z)
-            if dir.Magnitude > 0.01 then
-              dir = dir.Unit
-              local dest = best.Position - dir * 2.2
-              travelTo(dest, math.max(tonumber(_G.RB_CFG_TRAVEL) or 220, 260))
-            end
+          local flat = Vector3.new(to.X, 0, to.Z)
+          if flat.Magnitude > 0.05 then
+            pcall(function() r2.CFrame = CFrame.lookAt(r2.Position, r2.Position + flat.Unit) end)
           end
-          r2 = hrp()
-          if r2 then
-            pcall(function() r2.CFrame = CFrame.lookAt(r2.Position, best.Position) end)
+          if dist > 4.5 then
+            local model = best.Parent
+            local Combat = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Combat")
+            local AnimAction = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("AnimAction")
+            local step = math.random(1, 3)
+            pcall(function() Combat:FireServer("hit", step, { model }) end)
+            pcall(function() AnimAction:FireServer("PunchJab") end)
+          else
             if not combatAttack() then
               lastLog = lastLog + 1
               if lastLog % 40 == 1 and type(_G.RB.log) == "function" then _G.RB.log("killaura: CombatAttack not found") end
@@ -2033,6 +2047,19 @@ end
 local function travelToPos(dest)
   local r0 = root()
   if not r0 or not dest then return false end
+  do
+    local rz = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z)
+    if rz.Magnitude <= 25 then
+      local g0 = groundYAt(r0.Position.X, r0.Position.Z, r0.Position.Y) or (r0.Position.Y - 3)
+      local g1 = groundYAt(dest.X, dest.Z, r0.Position.Y) or dest.Y or g0
+      local np = Vector3.new(dest.X, r0.Position.Y + (g1 - g0), dest.Z)
+      local dir = rz.Magnitude > 0.05 and rz.Unit or Vector3.new(0, 0, -1)
+      pcall(function() r0.CFrame = CFrame.lookAt(np, np + dir) end)
+      pcall(function() r0.AssemblyLinearVelocity = Vector3.zero end)
+      task.wait(0.06)
+      return true
+    end
+  end
   local speed = 300
   for attempt = 1, 3 do
     local rr0 = root()
@@ -2070,8 +2097,8 @@ local function travelToPos(dest)
       local newPos, gy = probe(stepLen)
       if gy then
         local dg = gy - g0
-        local maxUp = 12 * dtStep
-        local maxDown = 20 * dtStep
+        local maxUp = 20 * dtStep
+        local maxDown = 30 * dtStep
         if dg > maxUp or -dg > maxDown then
           local ratio = 1
           if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
