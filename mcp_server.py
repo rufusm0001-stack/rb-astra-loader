@@ -23,10 +23,29 @@ DATA_DIR = HERE
 DUMP_FILE = os.path.join(DATA_DIR, "rb_dump.json")
 EVENTS_FILE = os.path.join(DATA_DIR, "rb_events.jsonl")
 RESULTS_FILE = os.path.join(DATA_DIR, "rb_results.jsonl")
+COMMANDS_FILE = os.path.join(DATA_DIR, "rb_commands.json")
 
 _lock = threading.Lock()
-_commands = []          # [{id, kind, ...}]
+_commands = []          # legacy (in-memory) kept unused; queue lives in COMMANDS_FILE
 _next_id = [0]          # boxed counter
+
+
+def _load_commands_file():
+    try:
+        with open(COMMANDS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_commands_file(cmds):
+    if len(cmds) > 500:
+        cmds = cmds[-500:]
+    tmp = COMMANDS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cmds, f, ensure_ascii=False)
+    os.replace(tmp, COMMANDS_FILE)
 
 
 def _lua_literal(o):
@@ -50,8 +69,9 @@ def _queue_command(args):
     if kind not in ("dump", "fire", "invoke", "exec", "set", "ui"):
         return {"error": "kind must be dump|fire|invoke|exec|set|ui"}
     with _lock:
-        _next_id[0] += 1
-        cmd = {"id": _next_id[0], "kind": kind}
+        cmds = _load_commands_file()
+        nid = max([int(c.get("id") or 0) for c in cmds] + [0]) + 1
+        cmd = {"id": nid, "kind": kind}
         if kind in ("fire", "invoke"):
             cmd["path"] = args.get("path") or ""
             if args.get("method"):
@@ -65,7 +85,8 @@ def _queue_command(args):
         elif kind == "ui":
             feats = args.get("features")
             cmd["features"] = feats if isinstance(feats, list) else []
-        _commands.append(cmd)
+        cmds.append(cmd)
+        _save_commands_file(cmds)
     return {"queued": cmd}
 
 
@@ -280,8 +301,9 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     since = 0
             with _lock:
-                cmds = [c for c in _commands if c["id"] > since]
-                last = _commands[-1]["id"] if _commands else since
+                allc = _load_commands_file()
+                cmds = [c for c in allc if int(c.get("id") or 0) > since]
+                last = max([int(c.get("id") or 0) for c in allc] + [since])
             body = "return " + _lua_literal({"last": last, "commands": cmds})
             data = body.encode("utf-8")
             self.send_response(200)
@@ -405,10 +427,12 @@ def main():
     ap.add_argument("--print-summary", action="store_true")
     ap.add_argument("--stdio-only", action="store_true")
     a = ap.parse_args()
-    global DATA_DIR, DUMP_FILE, EVENTS_FILE
+    global DATA_DIR, DUMP_FILE, EVENTS_FILE, RESULTS_FILE, COMMANDS_FILE
     DATA_DIR = a.data_dir
     DUMP_FILE = os.path.join(DATA_DIR, "rb_dump.json")
     EVENTS_FILE = os.path.join(DATA_DIR, "rb_events.jsonl")
+    RESULTS_FILE = os.path.join(DATA_DIR, "rb_results.jsonl")
+    COMMANDS_FILE = os.path.join(DATA_DIR, "rb_commands.json")
     if a.print_summary:
         print(json.dumps(_summary(), indent=1))
         return
