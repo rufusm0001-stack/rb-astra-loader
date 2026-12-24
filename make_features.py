@@ -2859,6 +2859,75 @@ ensureItem = function(key, depth, wantQty)
 end
 """
 
+add(id="gear_best_armour", type="toggle", tab="GEAR", label="Auto equip best armour (auto-on)",
+    description="Always wears the best armour you own per slot (Head/Torso/Under/Back/Shoulders etc), re-wears after respawn and when new armour is crafted", default=True,
+    onEnable=COMMON + r"""
+local Items = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Items"))
+local defs = Items.def or Items
+local wearByTool = {}
+for k, d in pairs(defs) do
+  if type(d) == "table" and (d.wear or d.armour or d.tab == "Armour") then
+    local nm = string.lower(string.gsub(tostring(d.name or k), "%s+", ""))
+    wearByTool[nm] = d
+  end
+end
+local function isArmour(d, key)
+  local w = tostring(d.wear or ""):lower()
+  if w ~= "" then return true end
+  if tonumber(d.armour) then return true end
+  local l = key
+  return l:find("helmet") or l:find("chestplate") or l:find("chainmail") or l:find("vest") or l:find("hood") or l:find("suit") or l:find("mantle") or l:find("rig") or l:find("rotaries") or l:find("claws") or l:find("mask") or l:find("horns")
+end
+local function scoreFor(d, name)
+  local s = tonumber(d.armour) or 0
+  if s <= 0 then
+    local l = string.lower(tostring(d.name or name))
+    if l:find("starmetal") or l:find("shade") or l:find("starfall") or l:find("ravager") or l:find("skitter") or l:find("nightstalker") or l:find("dreadhorn") then s = 0.5
+    elseif l:find("iron") then s = 0.3
+    elseif l:find("copper") then s = 0.2
+    elseif l:find("wooden") or l:find("bone") or l:find("leather") then s = 0.1 end
+  end
+  return s
+end
+local function applyBestArmour()
+  local c = plr.Character
+  local h = c and c:FindFirstChildOfClass("Humanoid")
+  if not (c and h) then return end
+  if _G.RB_ARMOUR_CHAR ~= c then _G.RB_ARMOUR_CHAR = c; _G.RB_WORN = {} end
+  _G.RB_WORN = _G.RB_WORN or {}
+  local bySlot = {}
+  local function consider(t)
+    if not t:IsA("Tool") then return end
+    local key = string.lower(string.gsub(tostring(t.Name), "%s+", ""))
+    local d = wearByTool[key]
+    if not d or not isArmour(d, key) then return end
+    local slot = tostring(d.wear or "Torso"):lower()
+    local score = scoreFor(d, t.Name)
+    local cur = bySlot[slot]
+    if not cur or score > cur.score then bySlot[slot] = { tool = t, score = score } end
+  end
+  for _, t in ipairs(c:GetChildren()) do consider(t) end
+  local bp = plr:FindFirstChild("Backpack")
+  if bp then for _, t in ipairs(bp:GetChildren()) do consider(t) end end
+  for slot, e in pairs(bySlot) do
+    if _G.RB_WORN[slot] ~= e.tool then
+      pcall(function() h:EquipTool(e.tool) end)
+      task.wait(0.18)
+      pcall(function() e.tool:Activate() end)
+      task.wait(0.25)
+      _G.RB_WORN[slot] = e.tool
+    end
+  end
+end
+_G.RB_T_best_armour = task.spawn(function()
+  while true do
+    pcall(applyBestArmour)
+    task.wait(2.0)
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_best_armour then pcall(task.cancel, _G.RB_T_best_armour) _G.RB_T_best_armour = nil end _G.RB_WORN = nil _G.RB_ARMOUR_CHAR = nil")
+
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
     onEnable=GEAR_TIERS_CODE + r"""
