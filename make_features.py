@@ -2305,7 +2305,7 @@ local function travelToPos(dest)
       local side = (attempt == 2) and 10 or -10
       destCur = dest + Vector3.new(side, 0, side * 0.6)
       do
-        local rrL = hrp() or root()
+        local rrL = root()
         if rrL then
           pcall(function() rrL.CFrame = rrL.CFrame + Vector3.new(0, 6, 0) end)
           pcall(function() rrL.AssemblyLinearVelocity = Vector3.zero end)
