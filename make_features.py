@@ -457,6 +457,13 @@ _G.RB_T_farm_gather = task.spawn(function()
             local pp = promptPos(bestP)
             if pp then travelTo(pp + Vector3.new(0, 3, 0)) end
             firePrompt(bestP)
+          else
+            local okg, gg = pcall(getrenv)
+            gg = okg and type(gg) == "table" and gg._G or nil
+            if gg and type(gg.GatherPickDo) == "function" then
+              task.wait(0.35)
+              pcall(gg.GatherPickDo)
+            end
           end
         end
         task.wait((tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000 + math.random() * 0.05)
@@ -731,7 +738,7 @@ local Items = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("
 local defs = Items.def or Items
 local TIERS = {
   ["Tier 1"] = { "StoneAxe", "StonePickaxe", "ThrowingSpear", "WoodenHelmet", "WoodenChestplate" },
-  ["Tier 2"] = { "CopperAxe", "CopperPickaxe", "IronAxe", "IronPickaxe", "IronSpear", "IronSword", "CopperHelmet", "CopperChestplate", "IronChainmail", "IronHelmet", "IronChestplate" },
+  ["Tier 2"] = { "CopperPickaxe", "CopperAxe", "IronPickaxe", "IronAxe", "IronSpear", "IronSword", "CopperHelmet", "CopperChestplate", "IronChainmail", "IronHelmet", "IronChestplate" },
   ["Tier 3"] = { "CrystalAxe", "CrystalPickaxe" },
   ["Tier 4"] = { "SteelAxe", "SteelPickaxe", "StarforgeHammer", "SteelSword", "SteelBlade", "SteelHelmet", "SteelChestplate", "SteelShoulderGuns", "StarfallRig" },
   ["Tier 5"] = { "ShadeHood", "ShadeSuit", "Hushfang", "StarfallRig", "TrackerBand", "BountyTablet" },
@@ -2352,6 +2359,30 @@ local function elevDiffG(pos, rootPos)
   if not ok or not c then return 0 end
   return math.abs((pos - c).Magnitude - (rootPos - c).Magnitude)
 end
+local function bestPickaxe()
+  local best, bestLv = nil, 0
+  local function score(nm)
+    local l = string.lower(nm):gsub("%s+", "")
+    if l:find("crystalpickaxe") or l:find("starmetalpickaxe") then return 3 end
+    if l:find("ironpickaxe") then return 2 end
+    if l:find("pickaxe") then return 1 end
+    return 0
+  end
+  local c = plr.Character
+  local h = c and c:FindFirstChildOfClass("Humanoid")
+  local bp = plr:FindFirstChild("Backpack")
+  for _, cont in ipairs({ h, bp }) do
+    if cont then for _, t in ipairs(cont:GetChildren()) do if t:IsA("Tool") then local lv = score(t.Name) if lv > bestLv then best, bestLv = t, lv end end end end
+  end
+  return best, bestLv
+end
+local function equipPickaxe()
+  local c = plr.Character
+  local h = c and c:FindFirstChildOfClass("Humanoid")
+  if not h then return end
+  local best, lv = bestPickaxe()
+  if best and best.Parent ~= h then pcall(function() h:EquipTool(best) end) task.wait(0.15) end
+end
 local function nearestNode(kind)
   local r = root()
   _G.RB_BAD_NODES = _G.RB_BAD_NODES or {}
@@ -2416,6 +2447,7 @@ local function gatherRaw(name)
       if r1 then pcall(function() r1.CFrame = CFrame.lookAt(r1.Position, npos) end) end
       task.wait(0.08)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
+        if kind == "rock" or kind == "ore" or kind == "crystal" then equipPickaxe() end
         local gg = _G
         if type(getrenv) == "function" then local ok, env = pcall(getrenv); if ok and type(env) == "table" and type(env._G) == "table" then gg = env._G end end
         local dummy = Instance.new("Part")
@@ -2460,6 +2492,15 @@ local function gatherRaw(name)
           end
           firePromptRaw(bestP)
           task.wait(0.35)
+        end
+        do
+          local okg, gg = pcall(getrenv)
+          gg = okg and type(gg) == "table" and gg._G or nil
+          if gg and type(gg.GatherPickDo) == "function" then
+            task.wait(0.3)
+            pcall(gg.GatherPickDo)
+            task.wait(0.35)
+          end
         end
       end
       -- wait for drops and collect only our item near the node (instant take)
@@ -2626,6 +2667,10 @@ ensureItem = function(key, depth)
   end
   if INGOT_ORE[key] then
     local ore = INGOT_ORE[key]
+    if not bestPickaxe() then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: crafting Stone Pickaxe first for faster ore mining") end
+      ensureItem("StonePickaxe", depth + 1)
+    end
     for attempt = 1, 3 do
       if (invCount(key) or 0) > 0 or hasItem(key) then return true end
       if (invCount(ore) or 0) <= 0 then gatherRaw(ore); task.wait(0.25) end
@@ -2700,6 +2745,8 @@ end
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
     onEnable=GEAR_TIERS_CODE + r"""
+for _, t in ipairs(_G.RB_GEAR_RUNNERS or {}) do pcall(task.cancel, t) end
+_G.RB_GEAR_RUNNERS = {}
 for _, tn in ipairs({ "RB_T_gear_auto", "RB_T_farm_gather", "RB_T_farm_drops", "RB_T_farm_prompts", "RB_T_build_feed", "RB_T_build_place", "RB_T_build_upgrade" }) do
   local t = _G[tn]
   if t then pcall(task.cancel, t); _G[tn] = nil end
@@ -2780,12 +2827,14 @@ local function gearMain()
     task.wait(1)
   end
 end
+_G.RB_GEAR_RUNNERS = _G.RB_GEAR_RUNNERS or {}
 _G.RB_T_gear_auto = task.spawn(function()
   local ok, err = xpcall(gearMain, debug.traceback)
   if not ok and type(_G.RB.log) == "function" then _G.RB.log("gear auto ERROR: " .. tostring(err)) end
 end)
+table.insert(_G.RB_GEAR_RUNNERS, _G.RB_T_gear_auto)
 """,
-    onDisable=r"if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end _G.RB_CFG_GEARAUTO_ON = false")
+    onDisable=r"for _, t in ipairs(_G.RB_GEAR_RUNNERS or {}) do pcall(task.cancel, t) end _G.RB_GEAR_RUNNERS = {} if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end _G.RB_CFG_GEARAUTO_ON = false")
 
 add(id="gear_craft_item", type="dropdown", tab="GEAR", label="Craft single item",
     description="Pick what to craft at a station", default="StoneAxe",
