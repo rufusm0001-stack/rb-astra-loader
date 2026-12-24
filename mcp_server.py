@@ -70,7 +70,7 @@ def _queue_command(args):
         return {"error": "kind must be dump|fire|invoke|exec|set|ui"}
     with _lock:
         cmds = _load_commands_file()
-        nid = max([int(c.get("id") or 0) for c in cmds] + [0]) + 1
+        nid = max([int(c.get("id") or 0) for c in cmds] + [int(time.time())]) + 1
         cmd = {"id": nid, "kind": kind}
         if kind in ("fire", "invoke"):
             cmd["path"] = args.get("path") or ""
@@ -285,7 +285,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        print("[http]", self.command, self.path, flush=True)
+        print("[http]", self.command, self.path, file=sys.stderr, flush=True)
         if self.path == "/status":
             self._json({"dump": os.path.exists(DUMP_FILE), "summary": _summary()})
         elif self.path == "/dump":
@@ -315,7 +315,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, 404)
 
     def do_POST(self):
-        print("[http]", self.command, self.path, flush=True)
+        print("[http]", self.command, self.path, file=sys.stderr, flush=True)
         n = int(self.headers.get("Content-Length", 0) or 0)
         body = self.rfile.read(n) if n else b""
         try:
