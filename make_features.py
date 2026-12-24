@@ -180,6 +180,19 @@ local function travelTo(dest, speed)
     if ok and fin and Vector3.new(fin.Position.X - destCur.X, 0, fin.Position.Z - destCur.Z).Magnitude < 12 then return true end
     task.wait(0.3)
   end
+  do
+    local rf = hrp()
+    if rf and dest then
+      local g0 = groundYAt(rf.Position.X, rf.Position.Z, rf.Position.Y) or (rf.Position.Y - 3)
+      local g1 = groundYAt(dest.X, dest.Z, dest.Y or rf.Position.Y) or (dest.Y and (dest.Y - 3)) or g0
+      local np = Vector3.new(dest.X, rf.Position.Y + (g1 - g0), dest.Z)
+      pcall(function() rf.CFrame = CFrame.new(np) end)
+      pcall(function() rf.AssemblyLinearVelocity = Vector3.zero end)
+      if type(_G.RB.log) == "function" then _G.RB.log("travel: direct hop (route blocked)") end
+      task.wait(0.06)
+      return true
+    end
+  end
   if type(_G.RB.log) == "function" then _G.RB.log("travel: failed to reach destination (ground route)") end
   return false
 end
@@ -2139,6 +2152,19 @@ local function travelToPos(dest)
     if ok and fin and Vector3.new(fin.Position.X - destCur.X, 0, fin.Position.Z - destCur.Z).Magnitude < 12 then return true end
     task.wait(0.3)
   end
+  do
+    local rf = root()
+    if rf and dest then
+      local g0 = groundYAt(rf.Position.X, rf.Position.Z, rf.Position.Y) or (rf.Position.Y - 3)
+      local g1 = groundYAt(dest.X, dest.Z, dest.Y or rf.Position.Y) or (dest.Y and (dest.Y - 3)) or g0
+      local np = Vector3.new(dest.X, rf.Position.Y + (g1 - g0), dest.Z)
+      pcall(function() rf.CFrame = CFrame.new(np) end)
+      pcall(function() rf.AssemblyLinearVelocity = Vector3.zero end)
+      if type(_G.RB.log) == "function" then _G.RB.log("gear travel: direct hop (route blocked)") end
+      task.wait(0.06)
+      return true
+    end
+  end
   if type(_G.RB.log) == "function" then _G.RB.log("gear travel: failed to reach destination") end
   return false
 end
@@ -2438,7 +2464,7 @@ local function gatherRaw(name)
       end
       -- wait for drops and collect only our item near the node (instant take)
       local got = false
-      local deadline = os.clock() + 2.2
+      local deadline = os.clock() + 3.2
       while os.clock() < deadline do
         local dr = workspace:FindFirstChild("Drops")
         local took = 0
@@ -2454,7 +2480,7 @@ local function gatherRaw(name)
             end
           end
         end
-        if got and took == 0 then break end
+        if got and took == 0 then task.wait(0.25); if took == 0 then break end end
         task.wait(0.15)
       end
       if got then return true end
