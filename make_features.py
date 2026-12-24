@@ -468,6 +468,7 @@ end
 _G.RB_CFG_GATHER_ON = true
 if type(_G.RB.log) == "function" then _G.RB.log("auto gather: started (other movers cancelled)") end
 _G.RB_T_farm_gather = task.spawn(function()
+  local okMain, errMain = xpcall(function()
   local lastId, lastPos = nil, nil
   while true do
     local root = hrp()
@@ -653,6 +654,8 @@ _G.RB_T_farm_gather = task.spawn(function()
       task.wait(0.3)
     end
   end
+  end, debug.traceback)
+  if not okMain and type(_G.RB.log) == "function" then _G.RB.log("auto gather ERROR: " .. tostring(errMain):sub(1, 180)) end
 end)
 """,
     onDisable=r"if _G.RB_T_farm_gather then pcall(task.cancel, _G.RB_T_farm_gather) _G.RB_T_farm_gather = nil end _G.RB_CFG_GATHER_ON = false")
