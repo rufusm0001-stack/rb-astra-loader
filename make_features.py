@@ -603,33 +603,54 @@ end
 """
 
 sect("PLAYER", "Character")
-add(id="player_speed", type="slider", tab="PLAYER", label="Walk speed (CFrame walk)",
-    description="Moves your root by CFrame each frame while moving - bypasses WalkSpeed clamps", min=16, max=300, step=1, default=16,
+add(id="player_speed", type="slider", tab="PLAYER", label="Walk speed (CFrame boosted run)",
+    description="Runs at normal speed + a CFrame boost along your move direction, grounded + upright, physics still active", min=16, max=300, step=1, default=16,
     onChange=r"""
+local plr = game:GetService("Players").LocalPlayer
 local v = tonumber(_G.RB_LAST_VALUE) or 16
 _G.RB_CFG_SPEED = v
 _G.RB_CFG_CFWALK = v
-local plr = game:GetService("Players").LocalPlayer
-local RS = game:GetService("RunService")
 local c = plr.Character
 local h = c and c:FindFirstChildOfClass("Humanoid")
 if h then h.WalkSpeed = 16 end
-if v > 16 then
-  if not _G.RB_C_cframewalk then
-    _G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
-      local ch = plr.Character
-      local hh = ch and ch:FindFirstChildOfClass("Humanoid")
-      local r = ch and ch:FindFirstChild("HumanoidRootPart")
-      if hh and r then
-        local md = hh.MoveDirection
-        local sp = tonumber(_G.RB_CFG_CFWALK) or 16
-        if md and md.Magnitude > 0.01 and sp and sp > 16 then
-          r.CFrame = r.CFrame + md.Unit * sp * dt
-        end
+
+local RS = game:GetService("RunService")
+local function startCframeWalk()
+  if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) end
+  _G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
+    local ch = plr.Character
+    local hh = ch and ch:FindFirstChildOfClass("Humanoid")
+    local r = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not (hh and r) then return end
+    if hh.WalkSpeed ~= 16 then hh.WalkSpeed = 16 end
+    local sp = tonumber(_G.RB_CFG_CFWALK) or 16
+    if sp <= 16 then return end
+    local md = hh.MoveDirection
+    if not md or md.Magnitude < 0.01 then return end
+    local flat = Vector3.new(md.X, 0, md.Z)
+    if flat.Magnitude < 0.01 then return end
+    flat = flat.Unit
+    local pos = r.Position
+    local newPos = pos + flat * ((sp - 16) * dt)
+    local state = hh:GetState()
+    local grounded = state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.RunningNoPhysics or state == Enum.HumanoidStateType.Landed or state == Enum.HumanoidStateType.Idle or state == Enum.HumanoidStateType.Climbing
+    if grounded then
+      local params = RaycastParams.new()
+      params.FilterType = Enum.RaycastFilterType.Exclude
+      params.FilterDescendantsInstances = { ch }
+      local hit = workspace:Raycast(pos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
+      local hit2 = workspace:Raycast(newPos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
+      if hit and hit2 then
+        local keep = pos.Y - hit.Position.Y
+        newPos = Vector3.new(newPos.X, hit2.Position.Y + keep, newPos.Z)
       end
-    end)
-  end
-else
+    end
+    local rot = r.CFrame - pos
+    r.CFrame = CFrame.new(newPos) * rot
+  end)
+end
+
+if v > 16 then startCframeWalk() else
   if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end
 end
 """)
@@ -652,6 +673,7 @@ local p = game:GetService("Players").LocalPlayer
 local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 if h then h.WalkSpeed = 16; h.JumpPower = 50 end
 _G.RB_CFG_CFWALK = 16
+_G.RB_CFG_SPEED = 16
 if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end
 """)
 
@@ -678,26 +700,97 @@ end)
 """,
     onDisable=r"if _G.RB_T_player_antiafk then pcall(task.cancel, _G.RB_T_player_antiafk) _G.RB_T_player_antiafk = nil end")
 
-add(id="player_cframe_speed", type="toggle", tab="PLAYER", label="CFrame walk speed (bypass)",
-    description="Moves your root by CFrame each frame while you hold a move key", default=False,
+add(id="player_cframe_speed", type="toggle", tab="PLAYER", label="CFrame walk speed (extra boost toggle)",
+    description="Same CFrame boosted run as the Walk speed slider - needs a value > 16 in CFrame walk speed", default=False,
     onEnable=COMMON + r"""
+local plr = game:GetService("Players").LocalPlayer
+if not _G.RB_CFG_CFWALK or tonumber(_G.RB_CFG_CFWALK) <= 16 then _G.RB_CFG_CFWALK = tonumber(_G.RB_CFG_SPEED) or 80 end
+if tonumber(_G.RB_CFG_SPEED or 0) <= 16 then _G.RB_CFG_SPEED = tonumber(_G.RB_CFG_CFWALK) or 80 end
+
 local RS = game:GetService("RunService")
-if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) end
-_G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
-  local h = hum(); local r = hrp()
-  if h and r then
-    local md = h.MoveDirection
-    local sp = tonumber(_G.RB_CFG_CFWALK) or 80
-    if md and md.Magnitude > 0.01 then
-      r.CFrame = r.CFrame + md.Unit * sp * dt
+local function startCframeWalk()
+  if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) end
+  _G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
+    local ch = plr.Character
+    local hh = ch and ch:FindFirstChildOfClass("Humanoid")
+    local r = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not (hh and r) then return end
+    if hh.WalkSpeed ~= 16 then hh.WalkSpeed = 16 end
+    local sp = tonumber(_G.RB_CFG_CFWALK) or 16
+    if sp <= 16 then return end
+    local md = hh.MoveDirection
+    if not md or md.Magnitude < 0.01 then return end
+    local flat = Vector3.new(md.X, 0, md.Z)
+    if flat.Magnitude < 0.01 then return end
+    flat = flat.Unit
+    local pos = r.Position
+    local newPos = pos + flat * ((sp - 16) * dt)
+    local state = hh:GetState()
+    local grounded = state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.RunningNoPhysics or state == Enum.HumanoidStateType.Landed or state == Enum.HumanoidStateType.Idle or state == Enum.HumanoidStateType.Climbing
+    if grounded then
+      local params = RaycastParams.new()
+      params.FilterType = Enum.RaycastFilterType.Exclude
+      params.FilterDescendantsInstances = { ch }
+      local hit = workspace:Raycast(pos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
+      local hit2 = workspace:Raycast(newPos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
+      if hit and hit2 then
+        local keep = pos.Y - hit.Position.Y
+        newPos = Vector3.new(newPos.X, hit2.Position.Y + keep, newPos.Z)
+      end
     end
-  end
-end)
+    local rot = r.CFrame - pos
+    r.CFrame = CFrame.new(newPos) * rot
+  end)
+end
+startCframeWalk()
 """,
     onDisable=r"if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end")
 
-add(id="player_cframe_value", type="slider", tab="PLAYER", label="CFrame walk speed", min=16, max=400, step=2, default=80,
-    onChange=r"_G.RB_CFG_CFWALK = _G.RB_LAST_VALUE")
+add(id="player_cframe_value", type="slider", tab="PLAYER", label="CFrame walk speed (extra)", min=16, max=400, step=2, default=80,
+    onChange=r"""
+_G.RB_CFG_CFWALK = _G.RB_LAST_VALUE
+if tonumber(_G.RB_CFG_CFWALK) and tonumber(_G.RB_CFG_CFWALK) > 16 and not _G.RB_C_cframewalk then
+  local plr = game:GetService("Players").LocalPlayer
+
+local RS = game:GetService("RunService")
+local function startCframeWalk()
+  if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) end
+  _G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
+    local ch = plr.Character
+    local hh = ch and ch:FindFirstChildOfClass("Humanoid")
+    local r = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not (hh and r) then return end
+    if hh.WalkSpeed ~= 16 then hh.WalkSpeed = 16 end
+    local sp = tonumber(_G.RB_CFG_CFWALK) or 16
+    if sp <= 16 then return end
+    local md = hh.MoveDirection
+    if not md or md.Magnitude < 0.01 then return end
+    local flat = Vector3.new(md.X, 0, md.Z)
+    if flat.Magnitude < 0.01 then return end
+    flat = flat.Unit
+    local pos = r.Position
+    local newPos = pos + flat * ((sp - 16) * dt)
+    local state = hh:GetState()
+    local grounded = state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.RunningNoPhysics or state == Enum.HumanoidStateType.Landed or state == Enum.HumanoidStateType.Idle or state == Enum.HumanoidStateType.Climbing
+    if grounded then
+      local params = RaycastParams.new()
+      params.FilterType = Enum.RaycastFilterType.Exclude
+      params.FilterDescendantsInstances = { ch }
+      local hit = workspace:Raycast(pos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
+      local hit2 = workspace:Raycast(newPos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
+      if hit and hit2 then
+        local keep = pos.Y - hit.Position.Y
+        newPos = Vector3.new(newPos.X, hit2.Position.Y + keep, newPos.Z)
+      end
+    end
+    local rot = r.CFrame - pos
+    r.CFrame = CFrame.new(newPos) * rot
+  end)
+end
+
+  startCframeWalk()
+end
+""")
 
 add(id="player_infjump", type="toggle", tab="PLAYER", label="Infinite jump",
     description="Auto-jumps whenever you press jump", default=False,
@@ -746,13 +839,27 @@ add(id="build_auto_feed", type="toggle", tab="BUILD", label="Auto complete build
 local function siteOwnerOk(prompt)
   if not _G.RB_CFG_BUILD_MINE then return true end
   local anc = prompt
-  for _ = 1, 6 do
+  local sawOwner = false
+  for _ = 1, 8 do
     anc = anc.Parent
     if not anc then break end
     local o = anc:GetAttribute("Owner")
-    if o ~= nil then return o == plr.UserId end
+    if o ~= nil then
+      sawOwner = true
+      return o == plr.UserId
+    end
   end
-  return true
+  -- no Owner attr: check explicit placed-by / built-by user attrs only (never nation/faction)
+  anc = prompt
+  for _ = 1, 8 do
+    anc = anc.Parent
+    if not anc then break end
+    for _, key in ipairs({ "PlacedBy", "BuiltBy", "Builder", "FinishedBy", "ForgedBy" }) do
+      local v = anc:GetAttribute(key)
+      if type(v) == "number" and v == plr.UserId then return true end
+    end
+  end
+  return false
 end
 local function findSite()
   local flt = _G.RB_CFG_BUILD_FILTER or "All"
@@ -875,6 +982,105 @@ _G.RB_T_build_upgrade = task.spawn(function()
 end)
 """,
     onDisable=r"if _G.RB_T_build_upgrade then pcall(task.cancel, _G.RB_T_build_upgrade) _G.RB_T_build_upgrade = nil end")
+
+add(id="build_place_item", type="dropdown", tab="BUILD", label="Bench to place (auto place)",
+    description="Plan to ghost-place at your Building Table", default="CraftingTable",
+    options=["CraftingTable", "BuildingTable", "Blacksmith", "Forge", "Campfire"],
+    onChange=r"_G.RB_CFG_PLACE_ITEM = _G.RB_LAST_VALUE")
+
+add(id="build_auto_place", type="toggle", tab="BUILD", label="Auto place bench (ghost + click)",
+    description="Teleports to your Building Table, starts the plan, aims at the ground and clicks to place (server still checks mats/stage)", default=False,
+    onEnable=COMMON + r"""
+local BuildPlans = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("BuildPlans"))
+local function findBuildTest()
+  local roots = {}
+  pcall(function() if gethui then roots[#roots + 1] = gethui() end end)
+  pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
+  pcall(function() roots[#roots + 1] = plr:FindFirstChild("PlayerGui") end)
+  local seen = {}
+  for _, root in ipairs(roots) do
+    if root then
+      for _, g in ipairs(root:GetChildren()) do
+        if not seen[g] then
+          seen[g] = true
+          for _, d in ipairs(g:GetDescendants()) do
+            if d:IsA("BindableFunction") and d.Name == "Test" then
+              local ok, res = pcall(function() return d:Invoke("status") end)
+              if ok and type(res) == "string" and res:find("placing=") then return d end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+local function planKeyFor(want)
+  local w = string.lower(string.gsub(tostring(want or ""), "%s+", ""))
+  local def = BuildPlans.def or {}
+  for k, v in pairs(def) do
+    local n = string.lower(string.gsub(tostring(v.name or k), "%s+", ""))
+    local kk = string.lower(string.gsub(tostring(k), "%s+", ""))
+    if kk == w or n == w or n:find(w, 1, true) or kk:find(w, 1, true) then return k end
+  end
+  if def[want] then return want end
+end
+local function tpToModel(prefix)
+  local folder = workspace:FindFirstChild("Buildings") or workspace
+  for _, m in ipairs(folder:GetDescendants()) do
+    if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
+      local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+      local r = hrp()
+      if part and r then r.CFrame = CFrame.new(part.Position + Vector3.new(0, 5, 0)); task.wait(0.35); return m end
+    end
+  end
+end
+local function groundAhead(root, dist)
+  local p = root.Position + root.CFrame.LookVector * dist
+  local params = RaycastParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = { plr.Character }
+  local hit = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -80, 0), params)
+  if hit then return hit.Position end
+  return p
+end
+_G.RB_T_build_place = task.spawn(function()
+  task.wait(0.5)
+  local tf = findBuildTest()
+  if not tf then
+    if type(_G.RB.log) == "function" then _G.RB.log("place: Building plans handler not found - open Building Table once") end
+    return
+  end
+  local want = _G.RB_CFG_PLACE_ITEM or "CraftingTable"
+  local key = planKeyFor(want)
+  if not key then if type(_G.RB.log) == "function" then _G.RB.log("place: no plan key for " .. want) end return end
+  if type(_G.RB.log) == "function" then _G.RB.log("place: plan " .. tostring(key)) end
+  tpToModel("buildingtable")
+  local root = hrp()
+  if not root then return end
+  pcall(function() tf:Invoke("start", key) end)
+  task.wait(0.25)
+  for _, d in ipairs({ 8, 10, 12, 6, 14, 18 }) do
+    root = hrp()
+    if root then
+      local gp = groundAhead(root, d)
+      pcall(function() tf:Invoke("aim", gp) end)
+      task.wait(0.45)
+      local st = select(2, pcall(function() return tf:Invoke("status") end))
+      if type(st) == "string" and st:find("ok=true") then
+        pcall(function() tf:Invoke("click") end)
+        task.wait(1.2)
+        if type(_G.RB.log) == "function" then _G.RB.log("place: clicked d=" .. d .. " | " .. st) end
+        break
+      else
+        if type(_G.RB.log) == "function" then _G.RB.log("place d=" .. d .. ": " .. tostring(st)) end
+      end
+    end
+    task.wait(0.3)
+  end
+  pcall(function() tf:Invoke("stop") end)
+end)
+""",
+    onDisable=r"if _G.RB_T_build_place then pcall(task.cancel, _G.RB_T_build_place) _G.RB_T_build_place = nil end")
 
 add(id="build_prompts", type="toggle", tab="BUILD", label="Auto fire nearby build prompts",
     description="Fires Craft tools / Building plans / Smelt / Hammer prompts when close", default=False,
@@ -1535,6 +1741,21 @@ sect("ESP", "Targets")
 add(id="esp_players", type="toggle", tab="ESP", label="ESP: players (glow + box + health)",
     description="Highlight through walls + box fitted to the character body + health bar + name", default=False,
     onEnable=ESP_COMMON + r"""
+if _G.RB_C_esp_players then pcall(function() _G.RB_C_esp_players:Disconnect() end) _G.RB_C_esp_players = nil end
+do
+  local roots = {}
+  pcall(function() if gethui then roots[#roots + 1] = gethui() end end)
+  pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
+  pcall(function() roots[#roots + 1] = plr:FindFirstChild("PlayerGui") end)
+  for _, root in ipairs(roots) do
+    if root then
+      for _, g in ipairs(root:GetChildren()) do
+        if g:IsA("ScreenGui") and (g.Name == "RB_PlayerESP" or g.Name == "RB_NodeESP" or g.Name == "RB_DropESP") then pcall(function() g:Destroy() end) end
+      end
+    end
+  end
+end
+_G.RB_ESP_PLAYERS = nil
 local gui = _G.RB_ESP_PLAYERS
 if not gui or not gui.Parent then
   gui = Instance.new("ScreenGui"); gui.Name = "RB_PlayerESP"; gui.ResetOnSpawn = false
@@ -1559,24 +1780,35 @@ local function makeSlot()
   hl.FillTransparency = 0.72; hl.OutlineTransparency = 0; hl.Parent = gui; hl.Enabled = false
   return { holder = holder, fill = fill, bx = bx, st = st, bar = bar, tag = tag, hl = hl }
 end
+local BODY_NAMES = { Head = true, UpperTorso = true, LowerTorso = true, Torso = true, LeftUpperArm = true, LeftLowerArm = true, LeftHand = true, RightUpperArm = true, RightLowerArm = true, RightHand = true, LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true, RightUpperLeg = true, RightLowerLeg = true, RightFoot = true, ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true }
 local function bboxScreen(cam, char)
   local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
   local any = false
-  local ok, cf, size = pcall(function() local c, s = char:GetBoundingBox(); return c, s end)
-  if not ok or not cf or not size then return nil end
-  for _, sx in ipairs({ -0.5, 0.5 }) do
-    for _, sy in ipairs({ -0.5, 0.5 }) do
-      for _, sz in ipairs({ -0.5, 0.5 }) do
-        local w = cf * Vector3.new(sx * size.X, sy * size.Y, sz * size.Z)
-        local sp, on = cam:WorldToViewportPoint(w)
-        if sp.Z > 0 and on then
-          any = true
-          if sp.X < minX then minX = sp.X end
-          if sp.X > maxX then maxX = sp.X end
-          if sp.Y < minY then minY = sp.Y end
-          if sp.Y > maxY then maxY = sp.Y end
+  local function addPart(part)
+    if not (part and part:IsA("BasePart") and part.Transparency < 1) then return end
+    local cf, sz = part.CFrame, part.Size
+    for _, sx in ipairs({ -0.5, 0.5 }) do
+      for _, sy in ipairs({ -0.5, 0.5 }) do
+        for _, szn in ipairs({ -0.5, 0.5 }) do
+          local w = cf * Vector3.new(sx * sz.X, sy * sz.Y, szn * sz.Z)
+          local sp, on = cam:WorldToViewportPoint(w)
+          if sp.Z > 0 and on then
+            any = true
+            if sp.X < minX then minX = sp.X end
+            if sp.X > maxX then maxX = sp.X end
+            if sp.Y < minY then minY = sp.Y end
+            if sp.Y > maxY then maxY = sp.Y end
+          end
         end
       end
+    end
+  end
+  for _, ch in ipairs(char:GetChildren()) do
+    if ch:IsA("BasePart") and BODY_NAMES[ch.Name] then addPart(ch) end
+  end
+  if not any then
+    for _, part in ipairs(char:GetDescendants()) do
+      if part:IsA("BasePart") and part.Transparency < 1 and not part:FindFirstAncestorOfClass("Accessory") and not part:FindFirstAncestorOfClass("Tool") then addPart(part) end
     end
   end
   if not any then return nil end
@@ -1632,16 +1864,15 @@ end)
 add(id="esp_drops", type="toggle", tab="ESP", label="ESP: drops (glow through walls + names)",
     description="Highlight glow on drops with name + distance label; per-item colours", default=False,
     onEnable=ESP_COMMON + r"""
+if _G.RB_C_esp_drops then pcall(function() _G.RB_C_esp_drops:Disconnect() end) _G.RB_C_esp_drops = nil end
+if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end
 local function partOf(d)
   if d:IsA("BasePart") then return d end
   if d:IsA("Model") then return d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart") end
 end
-local gui = _G.RB_ESP_DROPS
-if not gui or not gui.Parent then
-  gui = Instance.new("ScreenGui"); gui.Name = "RB_DropESP"; gui.ResetOnSpawn = false
-  gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
-  _G.RB_ESP_DROPS = gui
-end
+local gui = Instance.new("ScreenGui"); gui.Name = "RB_DropESP"; gui.ResetOnSpawn = false
+gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
+_G.RB_ESP_DROPS = gui
 local slots = {}
 local function makeSlot()
   local hl = Instance.new("Highlight"); hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
@@ -1650,7 +1881,12 @@ local function makeSlot()
   bb.StudsOffset = Vector3.new(0, 2, 0); bb.Enabled = false; bb.Parent = gui
   local lab = Instance.new("TextLabel"); lab.BackgroundTransparency = 1; lab.Size = UDim2.fromScale(1, 1)
   lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextStrokeTransparency = 0.25; lab.Parent = bb
-  return { hl = hl, bb = bb, lab = lab }
+  local box = Instance.new("BillboardGui"); box.AlwaysOnTop = true; box.Size = UDim2.fromOffset(36, 36)
+  box.StudsOffset = Vector3.new(0, 1, 0); box.Enabled = false; box.Parent = gui
+  local bf = Instance.new("Frame"); bf.AnchorPoint = Vector2.new(0.5, 0.5); bf.Position = UDim2.fromScale(0.5, 0.5)
+  bf.Size = UDim2.fromScale(1, 1); bf.BackgroundTransparency = 1; bf.BorderSizePixel = 0; bf.Parent = box
+  local bstroke = Instance.new("UIStroke"); bstroke.Thickness = 1.6; bstroke.Transparency = 0.1; bstroke.Parent = bf
+  return { hl = hl, bb = bb, lab = lab, box = box, bstroke = bstroke }
 end
 _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function()
   local drops = workspace:FindFirstChild("Drops")
@@ -1674,6 +1910,9 @@ _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function
           it.bb.Enabled = true
           it.lab.TextColor3 = color
           it.lab.Text = string.format("%s [%d]", tostring(d.Name), math.floor(dist + 0.5))
+          if it.box.Adornee ~= part then it.box.Adornee = part end
+          it.box.Enabled = true
+          it.bstroke.Color = color
         end
       end
     end
@@ -1681,6 +1920,7 @@ _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function
   for i = n + 1, #slots do
     slots[i].hl.Enabled = false
     slots[i].bb.Enabled = false
+    slots[i].box.Enabled = false
   end
 end)
 """,
@@ -1689,13 +1929,12 @@ end)
 add(id="esp_nodes", type="toggle", tab="ESP", label="ESP: resource nodes (glow + name labels)",
     description="Highlight glow + floating label on resource nodes within the NODES range", default=False,
     onEnable=ESP_COMMON + r"""
+if _G.RB_C_esp_nodes then pcall(function() _G.RB_C_esp_nodes:Disconnect() end) _G.RB_C_esp_nodes = nil end
+if _G.RB_ESP_NODES then pcall(function() _G.RB_ESP_NODES:Destroy() end) _G.RB_ESP_NODES = nil end
 local PN = require(game:GetService("ReplicatedStorage").Shared.PlanetNodes)
-local gui = _G.RB_ESP_NODES
-if not gui or not gui.Parent then
-  gui = Instance.new("ScreenGui"); gui.Name = "RB_NodeESP"; gui.ResetOnSpawn = false
-  gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
-  _G.RB_ESP_NODES = gui
-end
+local gui = Instance.new("ScreenGui"); gui.Name = "RB_NodeESP"; gui.ResetOnSpawn = false
+gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
+_G.RB_ESP_NODES = gui
 local slots = {}
 local function firstPart(v)
   if v.parts then
@@ -1712,7 +1951,12 @@ local function makeSlot()
   bb.StudsOffset = Vector3.new(0, 3, 0); bb.Enabled = false; bb.Parent = gui
   local lab = Instance.new("TextLabel"); lab.BackgroundTransparency = 1; lab.Size = UDim2.fromScale(1, 1)
   lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextStrokeTransparency = 0.25; lab.Parent = bb
-  return { hl = hl, bb = bb, lab = lab }
+  local box = Instance.new("BillboardGui"); box.AlwaysOnTop = true; box.Size = UDim2.fromOffset(40, 40)
+  box.StudsOffset = Vector3.new(0, 1, 0); box.Enabled = false; box.Parent = gui
+  local bf = Instance.new("Frame"); bf.AnchorPoint = Vector2.new(0.5, 0.5); bf.Position = UDim2.fromScale(0.5, 0.5)
+  bf.Size = UDim2.fromScale(1, 1); bf.BackgroundTransparency = 1; bf.BorderSizePixel = 0; bf.Parent = box
+  local bstroke = Instance.new("UIStroke"); bstroke.Thickness = 1.6; bstroke.Transparency = 0.1; bstroke.Parent = bf
+  return { hl = hl, bb = bb, lab = lab, box = box, bstroke = bstroke }
 end
 _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function()
   local root = hrp(); local rp = root and root.Position
@@ -1740,6 +1984,9 @@ _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function
             if it.bb.Adornee ~= part then it.bb.Adornee = part end
             it.lab.TextColor3 = color
             it.lab.Text = string.format("%s [%d]", tostring(v.node.kind), math.floor(dist + 0.5))
+            if it.box.Adornee ~= part then it.box.Adornee = part end
+            it.box.Enabled = true
+            it.bstroke.Color = color
           end
         end
       end
@@ -1748,6 +1995,7 @@ _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function
   for i = n + 1, #slots do
     slots[i].hl.Enabled = false
     slots[i].bb.Enabled = false
+    slots[i].box.Enabled = false
   end
 end)
 """,

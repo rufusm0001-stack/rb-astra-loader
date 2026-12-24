@@ -146,6 +146,15 @@ end)
 local function cleanup()
   ALIVE = false
   if conn then pcall(task.cancel, conn) end
+  -- stop active feature loops/connections/guis from the old load so reloads don't duplicate ESP etc.
+  if type(_G.RB_FEATURES) == "table" then
+    for _, f in ipairs(_G.RB_FEATURES) do
+      if type(f) == "table" and type(f.onDisable) == "string" and f.onDisable ~= "" then
+        local fn = loadstring(f.onDisable)
+        if fn then pcall(fn) end
+      end
+    end
+  end
   pcall(function() if api and api.destroy then api:destroy() end end)
   _G.RB_UI_DESTROY = nil
   _G.RB_UI_REBUILD = nil
