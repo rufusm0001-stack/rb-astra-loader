@@ -2671,8 +2671,10 @@ local function gatherRaw(name)
     local reachOk = true
     local rnow = root()
     local dNodeNow = rnow and (rnow.Position - npos).Magnitude or 999
-    local reachLim = (tonumber(reachN) or 3) + 2.5
+    local reachLim = math.max((tonumber(reachN) or 3) + 2.5, 12)
     if dH > 2.6 and dNodeNow > reachLim then reachOk = travelToPos(stand) end
+    if not reachOk and dNodeNow <= 14 then reachOk = true end
+    if type(_G.RB.log) == "function" then _G.RB.log(("gather %s: node=%s dist=%.1f reach=%s standD=%.1f ok=%s"):format(tostring(name), tostring(nid), dNodeNow, tostring(reachN), dH, tostring(reachOk))) end
     if not reachOk then
       _G.RB_BAD_NODES[nid] = os.clock() + 8
       if type(_G.RB.log) == "function" then _G.RB.log("gear: unreachable " .. tostring(kind) .. " - next node") end
@@ -3395,6 +3397,7 @@ local function gearMain()
     task.wait(1)
   end
 end
+_G.RB_GEAR_API = { gatherRaw = gatherRaw, ensureItem = function(k, d, q) return ensureItem(k, d or 0, q or 1) end, upgradeStation = upgradeStation, tpTo = tpTo, invCount = invCount, stationModel = stationModel, nearestNode = nearestNode, equipPickaxe = equipPickaxe, travelToPos = travelToPos }
 _G.RB_GEAR_RUNNERS = _G.RB_GEAR_RUNNERS or {}
 _G.RB_T_gear_auto = task.spawn(function()
   local ok, err = xpcall(gearMain, debug.traceback)
