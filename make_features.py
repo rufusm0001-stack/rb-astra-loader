@@ -94,7 +94,7 @@ local function travelTo(dest, speed)
     if not rr0 then return false end
     local destCur = dest
     if attempt > 1 then
-      local side = (attempt == 2) and 8 or -8
+      local side = (attempt == 2) and 10 or -10
       destCur = dest + Vector3.new(side, 0, side * 0.6)
     end
     local n = 0
@@ -121,16 +121,16 @@ local function travelTo(dest, speed)
       local newPos, gy = probe(stepLen)
       if gy then
         local rise = gy - cur.Y
-        local maxUp = 12 * dtStep
-        local maxDown = 20 * dtStep
+        local maxUp = 30 * dtStep
+        local maxDown = 40 * dtStep
         if rise > maxUp or -rise > maxDown then
           local ratio = 1
           if rise > maxUp then ratio = math.min(ratio, maxUp / rise) end
           if -rise > maxDown then ratio = math.min(ratio, maxDown / (-rise)) end
           local s2 = stepLen * ratio
-          if s2 < 0.08 then
+          if s2 < 0.05 then
             ok = false
-            if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+            if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
             break
           end
           newPos, gy = probe(s2)
@@ -138,7 +138,7 @@ local function travelTo(dest, speed)
             rise = gy - cur.Y
             if rise > maxUp * 1.4 or -rise > maxDown * 1.4 then
               ok = false
-              if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
               break
             end
           end
@@ -327,9 +327,12 @@ _G.RB_T_farm_gather = task.spawn(function()
         lastId = nil
       end
       if _G.RB_CFG_GATHER_PICKUP ~= false then collectNear(root, 70, 2) end
+      _G.RB_BAD_NODES = _G.RB_BAD_NODES or {}
+      local bad = _G.RB_BAD_NODES
+      local nowT = os.clock()
       local best, bestd = nil, 1e9
       for id, v in pairs(PN.live) do
-        if type(v) == "table" and v.node and kindOk(v.node.kind) then
+        if type(v) == "table" and v.node and kindOk(v.node.kind) and not (bad[id] and bad[id] > nowT) then
           local skip = false
           if v.node.kind == "crystal" or v.node.kind == "ore" then
             local need = 0
@@ -374,9 +377,16 @@ _G.RB_T_farm_gather = task.spawn(function()
         if rr then
           dH = Vector3.new(stand.X - rr.Position.X, 0, stand.Z - rr.Position.Z).Magnitude
         end
+        local unreachable = false
         if dH > 2.6 then
-          if not travelTo(stand) then travelTo(Vector3.new(pos.X, pos.Y + 3, pos.Z)) end
+          if not travelTo(stand) then
+            bad[node.id] = os.clock() + 25
+            if type(_G.RB.log) == "function" then _G.RB.log("gather: skipped unreachable " .. tostring(kind) .. " node") end
+            task.wait(0.2)
+            unreachable = true
+          end
         end
+        if not unreachable then
         lastId, lastPos = node.id, pos
         rr = hrp()
         if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, pos) end) end
@@ -415,6 +425,7 @@ _G.RB_T_farm_gather = task.spawn(function()
             waitCollect(pos, 7.0)
           end
           lastId = nil
+        end
         end
       else
         task.wait(0.4)
@@ -1987,7 +1998,7 @@ local function travelToPos(dest)
     if not rr0 then return false end
     local destCur = dest
     if attempt > 1 then
-      local side = (attempt == 2) and 8 or -8
+      local side = (attempt == 2) and 10 or -10
       destCur = dest + Vector3.new(side, 0, side * 0.6)
     end
     local n = 0
@@ -2014,16 +2025,16 @@ local function travelToPos(dest)
       local newPos, gy = probe(stepLen)
       if gy then
         local rise = gy - cur.Y
-        local maxUp = 12 * dtStep
-        local maxDown = 20 * dtStep
+        local maxUp = 30 * dtStep
+        local maxDown = 40 * dtStep
         if rise > maxUp or -rise > maxDown then
           local ratio = 1
           if rise > maxUp then ratio = math.min(ratio, maxUp / rise) end
           if -rise > maxDown then ratio = math.min(ratio, maxDown / (-rise)) end
           local s2 = stepLen * ratio
-          if s2 < 0.08 then
+          if s2 < 0.05 then
             ok = false
-            if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+            if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
             break
           end
           newPos, gy = probe(s2)
@@ -2031,7 +2042,7 @@ local function travelToPos(dest)
             rise = gy - cur.Y
             if rise > maxUp * 1.4 or -rise > maxDown * 1.4 then
               ok = false
-              if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
               break
             end
           end
@@ -2225,9 +2236,12 @@ local function canMineNode(v)
 end
 local function nearestNode(kind)
   local r = root()
+  _G.RB_BAD_NODES = _G.RB_BAD_NODES or {}
+  local bad = _G.RB_BAD_NODES
+  local nowT = os.clock()
   local best, bestd = nil, 1e9
   for id, v in pairs(PN.live) do
-    if type(v) == "table" and v.node and v.node.kind == kind then
+    if type(v) == "table" and v.node and v.node.kind == kind and not (bad[id] and bad[id] > nowT) then
       if (kind ~= "crystal" and kind ~= "ore") or canMineNode(v) then
         local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
         if d < bestd then bestd, best = d, v end
@@ -2266,7 +2280,14 @@ local function gatherRaw(name)
       local rr0 = root()
       local dH = 999
       if rr0 then dH = Vector3.new(stand.X - rr0.Position.X, 0, stand.Z - rr0.Position.Z).Magnitude end
-      if dH > 2.6 then travelToPos(stand) end
+      if dH > 2.6 then
+        if not travelToPos(stand) then
+          _G.RB_BAD_NODES[best.node.id] = os.clock() + 25
+          if type(_G.RB.log) == "function" then _G.RB.log("gear: skipped unreachable " .. tostring(kind) .. " node") end
+          task.wait(0.15)
+          return false
+        end
+      end
       local rr = root()
       if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, npos) end) end
       task.wait(0.1)
