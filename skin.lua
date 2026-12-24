@@ -829,7 +829,7 @@ function Panel.BuildGui(parent)
 	fit()
 	-- bottom-right drag grip: resize the whole window (persists in _G.RB_UI_SCALE)
 	local grip=box(win,W-32,H-30,26,24,6,"field")
-	label(grip,0,0,26,24,"◢",12,"sub",bold,center)
+	label(grip,0,0,26,24,"◢",12,"muted",bold,center)
 	grip.ZIndex=50
 	local resizing, resizeStart, resizeBase=false,nil,nil
 	grip.InputBegan:Connect(function(i)
