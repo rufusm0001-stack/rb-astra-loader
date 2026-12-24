@@ -10,7 +10,7 @@
   "type": "dropdown",
   "tab": "FARM",
   "label": "Gather node kind",
-  "description": "Which resource nodes to target / ESP",
+  "description": "Which resource nodes to target",
   "default": "tree",
   "options": [
    "tree",
@@ -114,10 +114,10 @@
   "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal h = hrp(); local drops = workspace:FindFirstChild(\"Drops\")\nlocal flt = _G.RB_CFG_DROP_FILTER or \"All\"\nif h and drops then\n  local best, bestd = nil, 1e9\n  for _, d in ipairs(drops:GetChildren()) do\n    if flt == \"All\" or tostring(d.Name) == tostring(flt) then\n      local part = partOf(d)\n      if part then\n        local dist = (part.Position - h.Position).Magnitude\n        if dist < bestd then bestd, best = dist, part end\n      end\n    end\n  end\n  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end\nend\n"
  },
  {
-  "id": "sec_jobs_&_esp",
+  "id": "sec_jobs",
   "type": "section",
   "tab": "FARM",
-  "label": "Jobs & ESP"
+  "label": "Jobs"
  },
  {
   "id": "farm_auto_job",
@@ -128,26 +128,6 @@
   "default": false,
   "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_farm_job = task.spawn(function()\n  while true do\n    local target = nil\n    for _, d in ipairs(workspace:GetDescendants()) do\n      if d:IsA(\"ProximityPrompt\") and d.Enabled then\n        local at = string.lower(tostring(d.ActionText or \"\"))\n        if at:find(\"pick a job\") then target = d break end\n      end\n    end\n    if target then\n      local r = hrp()\n      local pp = promptPos(target)\n      if r and pp then r.CFrame = CFrame.new(pp + Vector3.new(0, 5, 0)) end\n      task.wait(0.25)\n      firePrompt(target)\n    end\n    task.wait(5)\n  end\nend)\n",
   "onDisable": "if _G.RB_T_farm_job then pcall(task.cancel, _G.RB_T_farm_job) _G.RB_T_farm_job = nil end"
- },
- {
-  "id": "farm_node_esp",
-  "type": "toggle",
-  "tab": "FARM",
-  "label": "ESP: resource nodes (kind + distance)",
-  "description": "Labels on tree / rock / ore / crystal nodes from PlanetNodes",
-  "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal gui = _G.RB_ESP_NODES\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_NodeESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_NODES = gui\nend\nlocal slots = {}\nlocal COLORS = {\n  tree = Color3.fromRGB(255, 170, 60), rock = Color3.fromRGB(190, 190, 200),\n  ore = Color3.fromRGB(120, 200, 255), crystal = Color3.fromRGB(255, 90, 255),\n  fiber = Color3.fromRGB(160, 255, 120), food = Color3.fromRGB(255, 90, 90), crop = Color3.fromRGB(255, 230, 90),\n}\nlocal function makeSlot()\n  local l = Instance.new(\"TextLabel\"); l.BackgroundTransparency = 1; l.Size = UDim2.fromOffset(110, 14)\n  l.TextSize = 11; l.Font = Enum.Font.Code; l.TextStrokeTransparency = 0.4; l.Visible = false; l.Parent = gui\n  return l\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_farm_nodeesp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local root = hrp(); local rp = root and root.Position; local n = 0\n  if cam and rp then\n    local want = _G.RB_CFG_NODE_KIND or \"tree\"\n    for id, v in pairs(PN.live) do\n      if n >= 50 then break end\n      if v.node and (want == \"All\" or v.node.kind == want) then\n        local pos = v.node.cf.Position\n        local d = (pos - rp).Magnitude\n        if d < 300 then\n          local sp, on = cam:WorldToViewportPoint(pos)\n          if on then\n            n = n + 1\n            local it = slots[n]; if not it then it = makeSlot(); slots[n] = it end\n            it.Visible = true\n            it.Position = UDim2.new(0, sp.X - 55, 0, sp.Y - 16)\n            it.TextColor3 = COLORS[v.node.kind] or Color3.fromRGB(255, 255, 255)\n            it.Text = string.format(\"%s [%d]\", tostring(v.node.kind), math.floor(d))\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].Visible = false end\nend)\n",
-  "onDisable": "if _G.RB_C_farm_nodeesp then pcall(function() _G.RB_C_farm_nodeesp:Disconnect() end) _G.RB_C_farm_nodeesp = nil end if _G.RB_ESP_NODES then pcall(function() _G.RB_ESP_NODES:Destroy() end) _G.RB_ESP_NODES = nil end"
- },
- {
-  "id": "farm_drop_esp",
-  "type": "toggle",
-  "tab": "FARM",
-  "label": "ESP: drops (boxes)",
-  "description": "Boxes with item name and distance",
-  "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal gui = _G.RB_ESP_DROPS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_DropESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_DROPS = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)\n  bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Color = Color3.fromRGB(255, 140, 40); st.Thickness = 1.5\n  st.Transparency = 0.1; st.Parent = bx\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 80, 0, 14)\n  tag.Position = UDim2.new(0.5, -40, 0, -16); tag.TextColor3 = Color3.fromRGB(255, 200, 100)\n  tag.TextSize = 11; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder\n  return { holder = holder, bx = bx, tag = tag }\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_farm_dropesp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local drops = workspace:FindFirstChild(\"Drops\")\n  local root = hrp(); local rp = root and root.Position\n  local n = 0\n  if drops and cam then\n    for _, d in ipairs(drops:GetChildren()) do\n      if n >= 60 then break end\n      local part = partOf(d)\n      if part then\n        local p = part.Position\n        local ok1, top = pcall(function() return cam:WorldToViewportPoint(p + Vector3.new(0, 1.5, 0)) end)\n        local ok2, bot = pcall(function() return cam:WorldToViewportPoint(p - Vector3.new(0, 1.5, 0)) end)\n        if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n          n = n + 1\n          local it = slots[n]\n          if not it then it = makeSlot(); slots[n] = it end\n          it.holder.Visible = true\n          local h = math.clamp(math.abs(bot.Y - top.Y), 16, 260)\n          local w = math.clamp(h * 0.6, 16, 150)\n          local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n          it.holder.Position = UDim2.new(0, cx - w / 2, 0, cy - h / 2)\n          it.holder.Size = UDim2.fromOffset(w, h)\n          local dist = rp and (p - rp).Magnitude or 0\n          it.tag.Text = string.format(\"%s [%d]\", tostring(d.Name), math.floor(dist + 0.5))\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
-  "onDisable": "if _G.RB_C_farm_dropesp then pcall(function() _G.RB_C_farm_dropesp:Disconnect() end) _G.RB_C_farm_dropesp = nil end if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end"
  },
  {
   "id": "sec_attacks",
@@ -193,6 +173,27 @@
   "default": false,
   "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_combat_aura = task.spawn(function()\n  local plrs = game:GetService(\"Players\")\n  while true do\n    local c = char(); local h = hum(); local r = hrp()\n    if h and c and r then\n      local best, bestd = nil, 16\n      for _, p in ipairs(plrs:GetPlayers()) do\n        if p ~= plr and p.Character then\n          local pr = p.Character:FindFirstChild(\"HumanoidRootPart\")\n          local ph = p.Character:FindFirstChildOfClass(\"Humanoid\")\n          if pr and ph and ph.Health > 0 then\n            local d = (pr.Position - r.Position).Magnitude\n            if d < bestd then bestd, best = d, pr end\n          end\n        end\n      end\n      if best then\n        local tool = h:FindFirstChildOfClass(\"Tool\")\n        if tool then pcall(function() tool:Activate() end) end\n      end\n    end\n    task.wait(0.25 + math.random() * 0.1)\n  end\nend)\n",
   "onDisable": "if _G.RB_T_combat_aura then pcall(task.cancel, _G.RB_T_combat_aura) _G.RB_T_combat_aura = nil end"
+ },
+ {
+  "id": "combat_autolock",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Auto lock target (face nearest player)",
+  "description": "Keeps your character facing the nearest enemy inside the lock range",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_combat_lock = task.spawn(function()\n  local plrs = game:GetService(\"Players\")\n  local RS = game:GetService(\"RunService\")\n  local best = nil\n  local conn = RS.Heartbeat:Connect(function()\n    local r = hrp()\n    local range = tonumber(_G.RB_CFG_LOCK_RANGE) or 150\n    if r then\n      best = nil\n      local bestd = range\n      for _, p in ipairs(plrs:GetPlayers()) do\n        if p ~= plr and p.Character then\n          local pr = p.Character:FindFirstChild(\"HumanoidRootPart\")\n          local ph = p.Character:FindFirstChildOfClass(\"Humanoid\")\n          if pr and ph and ph.Health > 0 then\n            local d = (pr.Position - r.Position).Magnitude\n            if d < bestd then bestd, best = d, pr end\n          end\n        end\n      end\n      if best then\n        local pos = r.Position\n        local dir = best.Position - pos\n        if dir.Magnitude > 0.5 then\n          pcall(function() r.CFrame = CFrame.lookAt(pos, Vector3.new(best.Position.X, pos.Y, best.Position.Z)) end)\n        end\n      end\n    end\n  end)\n  _G.RB_C_combat_lock = conn\n  while true do task.wait(0.5) end\nend)\n",
+  "onDisable": "if _G.RB_T_combat_lock then pcall(task.cancel, _G.RB_T_combat_lock) _G.RB_T_combat_lock = nil end if _G.RB_C_combat_lock then pcall(function() _G.RB_C_combat_lock:Disconnect() end) _G.RB_C_combat_lock = nil end"
+ },
+ {
+  "id": "combat_lockrange",
+  "type": "slider",
+  "tab": "COMBAT",
+  "label": "Lock range",
+  "min": 20,
+  "max": 500,
+  "step": 10,
+  "default": 150,
+  "onChange": "_G.RB_CFG_LOCK_RANGE = _G.RB_LAST_VALUE"
  },
  {
   "id": "sec_movement",
@@ -290,16 +291,6 @@
   "onDisable": "if _G.RB_T_player_antiafk then pcall(task.cancel, _G.RB_T_player_antiafk) _G.RB_T_player_antiafk = nil end"
  },
  {
-  "id": "player_esp",
-  "type": "toggle",
-  "tab": "PLAYER",
-  "label": "ESP: players (boxes + health)",
-  "description": "Box outlines, name, health and distance",
-  "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal gui = _G.RB_ESP_PLAYERS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_PlayerESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_PLAYERS = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)\n  bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Color = Color3.fromRGB(255, 70, 50); st.Thickness = 1.5\n  st.Transparency = 0.05; st.Parent = bx\n  local barBg = Instance.new(\"Frame\"); barBg.Size = UDim2.new(0, 3, 1, 0); barBg.Position = UDim2.new(0, -6, 0, 0)\n  barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = holder\n  local bar = Instance.new(\"Frame\"); bar.Size = UDim2.new(1, 0, 1, 0); bar.AnchorPoint = Vector2.new(0, 1)\n  bar.Position = UDim2.new(0, 0, 1, 0); bar.BackgroundColor3 = Color3.fromRGB(80, 230, 90); bar.BorderSizePixel = 0; bar.Parent = barBg\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 100, 0, 16)\n  tag.Position = UDim2.new(0.5, -50, 0, -18); tag.TextColor3 = Color3.fromRGB(255, 120, 100)\n  tag.TextSize = 12; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder\n  return { holder = holder, bx = bx, tag = tag, bar = bar }\nend\n_G.RB_C_player_esp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local plrs = game:GetService(\"Players\")\n  local cam = workspace.CurrentCamera\n  local me = hrp()\n  local n = 0\n  if cam then\n    for _, p in ipairs(plrs:GetPlayers()) do\n      if p ~= plr and p.Character then\n        local r = p.Character:FindFirstChild(\"HumanoidRootPart\")\n        local h = p.Character:FindFirstChildOfClass(\"Humanoid\")\n        if r and h and h.Health > 0 then\n          local ok1, top = pcall(function() return cam:WorldToViewportPoint(r.Position + Vector3.new(0, 2.4, 0)) end)\n          local ok2, bot = pcall(function() return cam:WorldToViewportPoint(r.Position - Vector3.new(0, 3.0, 0)) end)\n          if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n            n = n + 1\n            local it = slots[n]\n            if not it then it = makeSlot(); slots[n] = it end\n            it.holder.Visible = true\n            local bh = math.clamp(math.abs(bot.Y - top.Y), 24, 400)\n            local bw = math.clamp(bh * 0.42, 14, 220)\n            local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n            it.holder.Position = UDim2.new(0, cx - bw / 2, 0, cy - bh / 2)\n            it.holder.Size = UDim2.fromOffset(bw, bh)\n            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)\n            it.bar.Size = UDim2.new(1, 0, ratio, 0)\n            local dist = me and (r.Position - me.Position).Magnitude or 0\n            it.tag.Text = string.format(\"%s %d [%d]\", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(dist + 0.5))\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
-  "onDisable": "if _G.RB_C_player_esp then pcall(function() _G.RB_C_player_esp:Disconnect() end) _G.RB_C_player_esp = nil end if _G.RB_ESP_PLAYERS then pcall(function() _G.RB_ESP_PLAYERS:Destroy() end) _G.RB_ESP_PLAYERS = nil end"
- },
- {
   "id": "player_copy_pos",
   "type": "button",
   "tab": "PLAYER",
@@ -313,13 +304,42 @@
   "label": "Auto feed"
  },
  {
+  "id": "build_filter",
+  "type": "dropdown",
+  "tab": "BUILD",
+  "label": "Build site filter",
+  "description": "Only feed sites whose prompt mentions this",
+  "default": "All",
+  "options": [
+   "All",
+   "Banner",
+   "Statue",
+   "Cruiser",
+   "Forge",
+   "Campfire",
+   "Ship",
+   "Turret",
+   "House"
+  ],
+  "onChange": "_G.RB_CFG_BUILD_FILTER = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "build_mine",
+  "type": "toggle",
+  "tab": "BUILD",
+  "label": "Only my sites (Owner = me)",
+  "default": false,
+  "onEnable": "_G.RB_CFG_BUILD_MINE = true",
+  "onDisable": "_G.RB_CFG_BUILD_MINE = false"
+ },
+ {
   "id": "build_auto_feed",
   "type": "toggle",
   "tab": "BUILD",
   "label": "Auto complete build sites",
-  "description": "Watches 'Add materials / Add log' prompts, collects what the text says it needs, teleports and feeds it",
+  "description": "Watches 'Add materials / Add log / Feed' prompts, collects what the text says it needs, teleports and feeds it",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\n\nlocal function findSite()\n  for _, d in ipairs(workspace:GetDescendants()) do\n    if d:IsA(\"ProximityPrompt\") and d.Enabled then\n      local at = string.lower(tostring(d.ActionText or \"\"))\n      if at:find(\"add materials\") or at:find(\"add log\") or at:find(\"feed\") then return d end\n    end\n  end\nend\nlocal function itemKind(item)\n  local s = string.lower(item or \"\")\n  if s:find(\"log\") or s:find(\"wood\") or s:find(\"stick\") or s:find(\"timber\") then return \"tree\" end\n  if s:find(\"stone\") or s:find(\"rock\") then return \"rock\" end\n  if s:find(\"ore\") or s:find(\"iron\") or s:find(\"copper\") or s:find(\"steel\") then return \"ore\" end\n  if s:find(\"fiber\") or s:find(\"cloth\") or s:find(\"reed\") then return \"fiber\" end\n  if s:find(\"crystal\") then return \"crystal\" end\nend\n_G.RB_T_build_feed = task.spawn(function()\n  while true do\n    local root = hrp()\n    local prompt = findSite()\n    if root and prompt then\n      local obj = tostring(prompt.ObjectText or \"\")\n      local needItem = string.match(obj, \"needs%s+%d+%s+(.+)\")\n      if needItem then needItem = string.gsub(needItem, \"%s+$\", \"\") end\n      local took = false\n      local drops = workspace:FindFirstChild(\"Drops\")\n      if drops and needItem then\n        for _, d in ipairs(drops:GetChildren()) do\n          if string.find(string.lower(tostring(d.Name)), string.lower(needItem), 1, true) then\n            local part = partOf(d)\n            if part then\n              root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))\n              task.wait(0.12)\n              pcall(function() Gather:FireServer(\"take\", part) end)\n              took = true\n              break\n            end\n          end\n        end\n      end\n      if not took and needItem then\n        local kind = itemKind(needItem)\n        if kind then\n          local best, bestd = nil, 1e9\n          for id, v in pairs(PN.live) do\n            if v.node and v.node.kind == kind then\n              local d = (v.node.cf.Position - root.Position).Magnitude\n              if d < bestd then bestd, best = d, v end\n            end\n          end\n          if best then\n            root.CFrame = CFrame.new(best.node.cf.Position + Vector3.new(0, 4, 0))\n            task.wait(0.15)\n            pcall(function() Gather:FireServer(\"hit\", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)\n          end\n        end\n      end\n      local pp = promptPos(prompt)\n      if pp then\n        root.CFrame = CFrame.new(pp + Vector3.new(0, 3, 0))\n        task.wait(0.15)\n        firePrompt(prompt)\n      end\n      task.wait(0.35)\n    else\n      task.wait(0.6)\n    end\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\n\nlocal function siteOwnerOk(prompt)\n  if not _G.RB_CFG_BUILD_MINE then return true end\n  local anc = prompt\n  for _ = 1, 6 do\n    anc = anc.Parent\n    if not anc then break end\n    local o = anc:GetAttribute(\"Owner\")\n    if o ~= nil then return o == plr.UserId end\n  end\n  return true\nend\nlocal function findSite()\n  local flt = _G.RB_CFG_BUILD_FILTER or \"All\"\n  for _, d in ipairs(workspace:GetDescendants()) do\n    if d:IsA(\"ProximityPrompt\") and d.Enabled then\n      local at = string.lower(tostring(d.ActionText or \"\"))\n      if at:find(\"add materials\") or at:find(\"add log\") or at:find(\"feed\") then\n        local obj = tostring(d.ObjectText or \"\")\n        if flt == \"All\" or string.find(string.lower(obj), string.lower(flt), 1, true) then\n          if siteOwnerOk(d) then return d end\n        end\n      end\n    end\n  end\nend\nlocal function itemKind(item)\n  local s = string.lower(item or \"\")\n  if s:find(\"log\") or s:find(\"wood\") or s:find(\"stick\") or s:find(\"timber\") then return \"tree\" end\n  if s:find(\"stone\") or s:find(\"rock\") then return \"rock\" end\n  if s:find(\"ore\") or s:find(\"iron\") or s:find(\"copper\") or s:find(\"steel\") then return \"ore\" end\n  if s:find(\"fiber\") or s:find(\"cloth\") or s:find(\"reed\") then return \"fiber\" end\n  if s:find(\"crystal\") then return \"crystal\" end\nend\n_G.RB_T_build_feed = task.spawn(function()\n  while true do\n    local root = hrp()\n    local prompt = findSite()\n    if root and prompt then\n      local obj = tostring(prompt.ObjectText or \"\")\n      local needItem = string.match(obj, \"needs%s+%d+%s+(.+)\")\n      if needItem then needItem = string.gsub(needItem, \"%s+$\", \"\") end\n      local took = false\n      local drops = workspace:FindFirstChild(\"Drops\")\n      if drops and needItem then\n        for _, d in ipairs(drops:GetChildren()) do\n          if string.find(string.lower(tostring(d.Name)), string.lower(needItem), 1, true) then\n            local part = partOf(d)\n            if part then\n              root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))\n              task.wait(0.12)\n              pcall(function() Gather:FireServer(\"take\", part) end)\n              took = true\n              break\n            end\n          end\n        end\n      end\n      if not took and needItem then\n        local kind = itemKind(needItem)\n        if kind then\n          local best, bestd = nil, 1e9\n          for id, v in pairs(PN.live) do\n            if v.node and v.node.kind == kind then\n              local d = (v.node.cf.Position - root.Position).Magnitude\n              if d < bestd then bestd, best = d, v end\n            end\n          end\n          if best then\n            root.CFrame = CFrame.new(best.node.cf.Position + Vector3.new(0, 4, 0))\n            task.wait(0.15)\n            pcall(function() Gather:FireServer(\"hit\", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)\n          end\n        end\n      end\n      local pp = promptPos(prompt)\n      if pp then\n        root.CFrame = CFrame.new(pp + Vector3.new(0, 3, 0))\n        task.wait(0.15)\n        firePrompt(prompt)\n      end\n      task.wait(0.35)\n    else\n      task.wait(0.6)\n    end\n  end\nend)\n",
   "onDisable": "if _G.RB_T_build_feed then pcall(task.cancel, _G.RB_T_build_feed) _G.RB_T_build_feed = nil end"
  },
  {
@@ -342,8 +362,8 @@
   "id": "traits_stat",
   "type": "dropdown",
   "tab": "TRAITS",
-  "label": "Reroll target stat",
-  "description": "Character attribute to look for",
+  "label": "Reroll target stat (legacy)",
+  "description": "Single stat shortcut (kept for old configs)",
   "default": "Strength",
   "options": [
    "Strength",
@@ -354,25 +374,77 @@
   "onChange": "_G.RB_CFG_STAT = _G.RB_LAST_VALUE"
  },
  {
-  "id": "traits_min",
+  "id": "traits_min_str",
   "type": "slider",
   "tab": "TRAITS",
-  "label": "Minimum stat value",
-  "description": "Reroll until the stat is at least this",
+  "label": "Min Strength",
+  "description": "0 = ignore",
   "min": 0,
   "max": 2,
   "step": 0.05,
-  "default": 1.05,
-  "onChange": "_G.RB_CFG_STATMIN = _G.RB_LAST_VALUE"
+  "default": 0,
+  "onChange": "_G.RB_CFG_MIN_STRENGTH = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "traits_min_gene",
+  "type": "slider",
+  "tab": "TRAITS",
+  "label": "Min Gene",
+  "description": "0 = ignore",
+  "min": 0,
+  "max": 100,
+  "step": 1,
+  "default": 0,
+  "onChange": "_G.RB_CFG_MIN_GENE = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "traits_min_power",
+  "type": "slider",
+  "tab": "TRAITS",
+  "label": "Min PowerGene",
+  "description": "0 = ignore",
+  "min": 0,
+  "max": 2,
+  "step": 0.05,
+  "default": 0,
+  "onChange": "_G.RB_CFG_MIN_POWER = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "traits_min_rig",
+  "type": "slider",
+  "tab": "TRAITS",
+  "label": "Min RigScale (height)",
+  "description": "0 = ignore",
+  "min": 0,
+  "max": 2,
+  "step": 0.01,
+  "default": 0,
+  "onChange": "_G.RB_CFG_MIN_RIG = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "traits_min_tier",
+  "type": "dropdown",
+  "tab": "TRAITS",
+  "label": "Min spin trait tier",
+  "description": "Require a spin trait at least this tier (Any = ignore)",
+  "default": "Any",
+  "options": [
+   "Any",
+   "Rare",
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "onChange": "_G.RB_CFG_MIN_TIER = _G.RB_LAST_VALUE"
  },
  {
   "id": "traits_reroll",
   "type": "toggle",
   "tab": "TRAITS",
-  "label": "Auto reroll life until good stat",
-  "description": "Dies, returns to menu, presses ENTER, checks the chosen attribute - repeats until the minimum",
+  "label": "Auto reroll life until filters pass",
+  "description": "Checks Strength / Gene / PowerGene / RigScale minimums and spin trait tier; else Respawn -> ENTER -> repeat",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Respawn = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Respawn\")\nlocal function findBtn(want)\n  local pg = plr:FindFirstChild(\"PlayerGui\")\n  local mm = pg and pg:FindFirstChild(\"MainMenu\")\n  if not mm then return nil end\n  for _, d in ipairs(mm:GetDescendants()) do\n    if d:IsA(\"TextButton\") and d.Visible then\n      local t = string.gsub(tostring(d.Text or \"\"), \"%s+\", \"\")\n      if t == want then return d end\n    end\n  end\nend\nlocal function waitSpawnTimer()\n  local now = os.time()\n  local latest = 0\n  for k, v in pairs(plr:GetAttributes()) do\n    if type(k) == \"string\" and string.sub(k, 1, 9) == \"SpawnWait\" and type(v) == \"number\" and v > latest then latest = v end\n  end\n  if latest > now then task.wait(math.min(latest - now + 1, 120)) end\nend\nlocal function pressBtn(name)\n  local b = findBtn(name)\n  if b then\n    local ok = pcall(function() firesignal(b.Activated) end)\n    if not ok then pcall(function() firesignal(b.MouseButton1Click) end) end\n    return true\n  end\n  return false\nend\n_G.RB_T_traits_reroll = task.spawn(function()\n  while true do\n    local c = plr.Character\n    local inMenu = plr:GetAttribute(\"InMenu\")\n    if c and not inMenu then\n      local stat = _G.RB_CFG_STAT or \"Strength\"\n      local target = tonumber(_G.RB_CFG_STATMIN) or 1.05\n      local v = tonumber(c:GetAttribute(stat)) or -1\n      if v >= target then\n        if type(_G.RB.log) == \"function\" then _G.RB.log((\"reroll: %s = %.3f >= %.2f - keeping\"):format(stat, v, target)) end\n        break\n      end\n      if type(_G.RB.log) == \"function\" then _G.RB.log((\"reroll: %s = %.3f < %.2f - back to menu\"):format(stat, v, target)) end\n      pcall(function() Respawn:FireServer() end)\n      task.wait(2.5)\n    else\n      waitSpawnTimer()\n      if not pressBtn(\"ENTER\") then pressBtn(\"PLAY\") task.wait(1) pressBtn(\"ENTER\") end\n      for _ = 1, 24 do\n        if plr.Character and not plr:GetAttribute(\"InMenu\") then break end\n        task.wait(0.5)\n      end\n      task.wait(1)\n    end\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Remotes = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\")\nlocal Respawn = Remotes:WaitForChild(\"Respawn\")\nlocal STM = require(game:GetService(\"ReplicatedStorage\").Shared:WaitForChild(\"SpinTraits\"))\nlocal TIER_ORDER = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6 }\nlocal traitTier = {}\nfor _, t in ipairs(STM.LIST or {}) do traitTier[t.id] = t.tier end\nlocal function findBtn(want)\n  local pg = plr:FindFirstChild(\"PlayerGui\")\n  local mm = pg and pg:FindFirstChild(\"MainMenu\")\n  if not mm then return nil end\n  for _, d in ipairs(mm:GetDescendants()) do\n    if d:IsA(\"TextButton\") and d.Visible then\n      local t = string.gsub(tostring(d.Text or \"\"), \"%s+\", \"\")\n      if t == want then return d end\n    end\n  end\nend\nlocal function waitSpawnTimer()\n  local now = os.time()\n  local latest = 0\n  for k, v in pairs(plr:GetAttributes()) do\n    if type(k) == \"string\" and string.sub(k, 1, 9) == \"SpawnWait\" and type(v) == \"number\" and v > latest then latest = v end\n  end\n  if latest > now then task.wait(math.min(latest - now + 1, 120)) end\nend\nlocal function clickBtn(name)\n  local b = findBtn(name)\n  if not b then return false end\n  local ok = pcall(function() firesignal(b.Activated) end)\n  if ok then return true end\n  if type(mousemoveabs) == \"function\" and type(mouse1click) == \"function\" then\n    local pos = b.AbsolutePosition + b.AbsoluteSize / 2\n    pcall(function() mousemoveabs(pos.X, pos.Y) end)\n    task.wait(0.15)\n    pcall(mouse1click)\n    return true\n  end\n  return false\nend\nlocal function pass(c)\n  local checks = {\n    { \"Strength\", tonumber(_G.RB_CFG_MIN_STRENGTH) or 0 },\n    { \"Gene\", tonumber(_G.RB_CFG_MIN_GENE) or 0 },\n    { \"PowerGene\", tonumber(_G.RB_CFG_MIN_POWER) or 0 },\n    { \"RigScale\", tonumber(_G.RB_CFG_MIN_RIG) or 0 },\n  }\n  local reasons = {}\n  for _, ck in ipairs(checks) do\n    if ck[2] > 0 then\n      local v = tonumber(c:GetAttribute(ck[1])) or -1\n      if v < ck[2] then reasons[#reasons + 1] = string.format(\"%s %.3f<%.3f\", ck[1], v, ck[2]) end\n    end\n  end\n  local wantTier = _G.RB_CFG_MIN_TIER or \"Any\"\n  if wantTier ~= \"Any\" then\n    local cur = tostring(c:GetAttribute(\"SpinTraits\") or \"\")\n    local tier = traitTier[cur] or \"None\"\n    if (TIER_ORDER[tier] or 0) < (TIER_ORDER[wantTier] or 99) then\n      reasons[#reasons + 1] = string.format(\"trait %s(%s)<%s\", cur, tier, wantTier)\n    end\n  end\n  return (#reasons == 0), table.concat(reasons, \", \")\nend\n_G.RB_T_traits_reroll = task.spawn(function()\n  while true do\n    local c = plr.Character\n    local inMenu = plr:GetAttribute(\"InMenu\")\n    if c and not inMenu then\n      local ok, why = pass(c)\n      if ok then\n        if type(_G.RB.log) == \"function\" then _G.RB.log(\"reroll: filters passed - keeping\") end\n        break\n      end\n      if type(_G.RB.log) == \"function\" then _G.RB.log(\"reroll: \" .. why .. \" - back to menu\") end\n      pcall(function() Respawn:FireServer() end)\n      task.wait(2.5)\n    else\n      waitSpawnTimer()\n      if not clickBtn(\"ENTER\") then clickBtn(\"PLAY\") task.wait(1) clickBtn(\"ENTER\") end\n      for _ = 1, 24 do\n        if plr.Character and not plr:GetAttribute(\"InMenu\") then break end\n        task.wait(0.5)\n      end\n      if not (plr.Character and not plr:GetAttribute(\"InMenu\")) then\n        clickBtn(\"ENTER\")\n        task.wait(2)\n      end\n      task.wait(1)\n    end\n  end\nend)\n",
   "onDisable": "if _G.RB_T_traits_reroll then pcall(task.cancel, _G.RB_T_traits_reroll) _G.RB_T_traits_reroll = nil end"
  },
  {
@@ -450,21 +522,77 @@
   "onChange": "_G.RB_CFG_GEAR = _G.RB_LAST_VALUE"
  },
  {
+  "id": "gear_tier",
+  "type": "dropdown",
+  "tab": "GEAR",
+  "label": "Gear tier",
+  "description": "Loadout tier for auto equip / wear",
+  "default": "Tier 1",
+  "options": [
+   "Tier 1",
+   "Tier 2",
+   "Tier 3"
+  ],
+  "onChange": "_G.RB_CFG_GEAR_TIER = _G.RB_LAST_VALUE"
+ },
+ {
   "id": "gear_auto_equip",
   "type": "toggle",
   "tab": "GEAR",
-  "label": "Auto equip preferred tool",
-  "description": "Keeps the matching tool equipped",
+  "label": "Auto equip tier weapon",
+  "description": "Keeps the best tier tool/weapon equipped",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_gear_equip = task.spawn(function()\n  while true do\n    local c = char(); local h = hum()\n    if h and c then\n      local want = _G.RB_CFG_GEAR or \"Any\"\n      local cur = h:FindFirstChildOfClass(\"Tool\")\n      local okCur = cur and (want == \"Any\" or string.find(string.lower(cur.Name), string.lower(want), 1, true))\n      if not okCur then\n        local bp = plr:FindFirstChild(\"Backpack\")\n        local pick = nil\n        if bp then\n          for _, t in ipairs(bp:GetChildren()) do\n            if t:IsA(\"Tool\") and (want == \"Any\" or string.find(string.lower(t.Name), string.lower(want), 1, true)) then pick = t break end\n          end\n        end\n        if not pick and want ~= \"Any\" then\n          for _, t in ipairs(c:GetChildren()) do\n            if t:IsA(\"Tool\") and string.find(string.lower(t.Name), string.lower(want), 1, true) then pick = t break end\n          end\n        end\n        if pick then pcall(function() h:EquipTool(pick) end) end\n      end\n    end\n    task.wait(0.6)\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal TIER_NAMES = {\n  [\"Tier 1\"] = { \"stone\", \"wooden\", \"leather\", \"bone\", \"spear\", \"axe\", \"pickaxe\" },\n  [\"Tier 2\"] = { \"copper\", \"iron\", \"chainmail\" },\n  [\"Tier 3\"] = { \"crystal\", \"steel\", \"starmetal\", \"riftblade\" },\n}\nlocal function tierMatch(name)\n  local list = TIER_NAMES[_G.RB_CFG_GEAR_TIER or \"Tier 1\"] or {}\n  local n = string.lower(tostring(name or \"\"))\n  for _, k in ipairs(list) do if string.find(n, k, 1, true) then return true end end\n  return false\nend\nlocal function findTool(want, armorOnly)\n  local c = char()\n  local h = hum()\n  if not c or not h then return nil end\n  local containers = { c, plr:FindFirstChild(\"Backpack\") }\n  for _, cont in ipairs(containers) do\n    if cont then\n      for _, t in ipairs(cont:GetChildren()) do\n        if t:IsA(\"Tool\") then\n          local n = string.lower(t.Name)\n          local isArmor = string.find(n, \"helmet\", 1, true) or string.find(n, \"chestplate\", 1, true) or string.find(n, \"chainmail\", 1, true) or string.find(n, \"vest\", 1, true) or string.find(n, \"shade\", 1, true)\n          if (armorOnly and isArmor) or (not armorOnly and not isArmor and tierMatch(n) and (want == \"Any\" or string.find(n, string.lower(want), 1, true))) then\n            return t\n          end\n        end\n      end\n    end\n  end\nend\n\n_G.RB_T_gear_equip = task.spawn(function()\n  while true do\n    local c = char(); local h = hum()\n    if h and c then\n      local want = _G.RB_CFG_GEAR or \"Any\"\n      local cur = h:FindFirstChildOfClass(\"Tool\")\n      local pick = findTool(want, false)\n      if pick and (not cur or cur ~= pick) then pcall(function() h:EquipTool(pick) end) end\n    end\n    task.wait(0.8)\n  end\nend)\n",
   "onDisable": "if _G.RB_T_gear_equip then pcall(task.cancel, _G.RB_T_gear_equip) _G.RB_T_gear_equip = nil end"
+ },
+ {
+  "id": "gear_auto_armor",
+  "type": "toggle",
+  "tab": "GEAR",
+  "label": "Auto wear tier armour",
+  "description": "Equips and activates matching armour pieces from the backpack",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal TIER_NAMES = {\n  [\"Tier 1\"] = { \"stone\", \"wooden\", \"leather\", \"bone\", \"spear\", \"axe\", \"pickaxe\" },\n  [\"Tier 2\"] = { \"copper\", \"iron\", \"chainmail\" },\n  [\"Tier 3\"] = { \"crystal\", \"steel\", \"starmetal\", \"riftblade\" },\n}\nlocal function tierMatch(name)\n  local list = TIER_NAMES[_G.RB_CFG_GEAR_TIER or \"Tier 1\"] or {}\n  local n = string.lower(tostring(name or \"\"))\n  for _, k in ipairs(list) do if string.find(n, k, 1, true) then return true end end\n  return false\nend\nlocal function findTool(want, armorOnly)\n  local c = char()\n  local h = hum()\n  if not c or not h then return nil end\n  local containers = { c, plr:FindFirstChild(\"Backpack\") }\n  for _, cont in ipairs(containers) do\n    if cont then\n      for _, t in ipairs(cont:GetChildren()) do\n        if t:IsA(\"Tool\") then\n          local n = string.lower(t.Name)\n          local isArmor = string.find(n, \"helmet\", 1, true) or string.find(n, \"chestplate\", 1, true) or string.find(n, \"chainmail\", 1, true) or string.find(n, \"vest\", 1, true) or string.find(n, \"shade\", 1, true)\n          if (armorOnly and isArmor) or (not armorOnly and not isArmor and tierMatch(n) and (want == \"Any\" or string.find(n, string.lower(want), 1, true))) then\n            return t\n          end\n        end\n      end\n    end\n  end\nend\n\n_G.RB_T_gear_armor = task.spawn(function()\n  while true do\n    local c = char(); local h = hum()\n    if h and c then\n      for _, t in ipairs(c:GetChildren()) do\n        if t:IsA(\"Tool\") then\n          local n = string.lower(t.Name)\n          if (string.find(n, \"helmet\", 1, true) or string.find(n, \"chestplate\", 1, true) or string.find(n, \"chainmail\", 1, true) or string.find(n, \"vest\", 1, true)) and tierMatch(n) then\n            pcall(function() t:Activate() end)\n          end\n        end\n      end\n      local bp = plr:FindFirstChild(\"Backpack\")\n      if bp then\n        for _, t in ipairs(bp:GetChildren()) do\n          if t:IsA(\"Tool\") then\n            local n = string.lower(t.Name)\n            if (string.find(n, \"helmet\", 1, true) or string.find(n, \"chestplate\", 1, true) or string.find(n, \"chainmail\", 1, true) or string.find(n, \"vest\", 1, true)) and tierMatch(n) then\n              pcall(function() h:EquipTool(t) end)\n              task.wait(0.25)\n              pcall(function() t:Activate() end)\n              task.wait(0.35)\n            end\n          end\n        end\n      end\n    end\n    task.wait(2.5)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_gear_armor then pcall(task.cancel, _G.RB_T_gear_armor) _G.RB_T_gear_armor = nil end"
  },
  {
   "id": "gear_equip_now",
   "type": "button",
   "tab": "GEAR",
-  "label": "Equip preferred tool now",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal c = char(); local h = hum()\nif h and c then\n  local want = _G.RB_CFG_GEAR or \"Any\"\n  local bp = plr:FindFirstChild(\"Backpack\")\n  local pick = nil\n  if bp then\n    for _, t in ipairs(bp:GetChildren()) do\n      if t:IsA(\"Tool\") and (want == \"Any\" or string.find(string.lower(t.Name), string.lower(want), 1, true)) then pick = t break end\n    end\n  end\n  if pick then pcall(function() h:EquipTool(pick) end) end\nend\n"
+  "label": "Equip tier weapon now",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal TIER_NAMES = {\n  [\"Tier 1\"] = { \"stone\", \"wooden\", \"leather\", \"bone\", \"spear\", \"axe\", \"pickaxe\" },\n  [\"Tier 2\"] = { \"copper\", \"iron\", \"chainmail\" },\n  [\"Tier 3\"] = { \"crystal\", \"steel\", \"starmetal\", \"riftblade\" },\n}\nlocal function tierMatch(name)\n  local list = TIER_NAMES[_G.RB_CFG_GEAR_TIER or \"Tier 1\"] or {}\n  local n = string.lower(tostring(name or \"\"))\n  for _, k in ipairs(list) do if string.find(n, k, 1, true) then return true end end\n  return false\nend\nlocal function findTool(want, armorOnly)\n  local c = char()\n  local h = hum()\n  if not c or not h then return nil end\n  local containers = { c, plr:FindFirstChild(\"Backpack\") }\n  for _, cont in ipairs(containers) do\n    if cont then\n      for _, t in ipairs(cont:GetChildren()) do\n        if t:IsA(\"Tool\") then\n          local n = string.lower(t.Name)\n          local isArmor = string.find(n, \"helmet\", 1, true) or string.find(n, \"chestplate\", 1, true) or string.find(n, \"chainmail\", 1, true) or string.find(n, \"vest\", 1, true) or string.find(n, \"shade\", 1, true)\n          if (armorOnly and isArmor) or (not armorOnly and not isArmor and tierMatch(n) and (want == \"Any\" or string.find(n, string.lower(want), 1, true))) then\n            return t\n          end\n        end\n      end\n    end\n  end\nend\n\nlocal h = hum()\nlocal pick = findTool(_G.RB_CFG_GEAR or \"Any\", false)\nif pick and h then pcall(function() h:EquipTool(pick) end) end\n"
+ },
+ {
+  "id": "gear_craft_item",
+  "type": "dropdown",
+  "tab": "GEAR",
+  "label": "Craft item",
+  "description": "Pick what to craft at a station",
+  "default": "StoneAxe",
+  "options": [
+   "StoneAxe",
+   "StonePickaxe",
+   "WoodenHelmet",
+   "WoodenChestplate",
+   "CopperAxe",
+   "CopperPickaxe",
+   "IronAxe",
+   "IronPickaxe",
+   "IronSword",
+   "IronChainmail",
+   "IronHelmet",
+   "IronChestplate",
+   "SteelChestplate",
+   "SteelHelmet"
+  ],
+  "onChange": "_G.RB_CFG_CRAFT = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "gear_craft_now",
+  "type": "button",
+  "tab": "GEAR",
+  "label": "Craft selected item (teleports to station)",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\nlocal item = _G.RB_CFG_CRAFT or \"StoneAxe\"\nlocal tools = { StoneAxe = true, StonePickaxe = true, WoodenHelmet = true, WoodenChestplate = true }\nlocal stations = { Tools = \"craftingtable\", Smith = \"blacksmith\" }\nlocal station = tools[item] and \"craftingtable\" or \"blacksmith\"\nlocal folder = workspace:FindFirstChild(\"Buildings\")\nlocal target = nil\nif folder then\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), station, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then target = part break end\n    end\n  end\nend\nlocal r = hrp()\nif target and r then\n  r.CFrame = CFrame.new(target.Position + Vector3.new(0, 6, 0))\n  task.wait(0.5)\nend\npcall(function() Gather:FireServer(\"craft\", item) end)\n"
  },
  {
   "id": "sec_buildings",
@@ -554,5 +682,114 @@
   "tab": "TELEPORT",
   "label": "Teleport: nearest drop (any)",
   "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal h = hrp(); local drops = workspace:FindFirstChild(\"Drops\")\nif h and drops then\n  local best, bestd = nil, 1e9\n  for _, d in ipairs(drops:GetChildren()) do\n    local part = partOf(d)\n    if part then\n      local dist = (part.Position - h.Position).Magnitude\n      if dist < bestd then bestd, best = dist, part end\n    end\n  end\n  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end\nend\n"
+ },
+ {
+  "id": "sec_targets",
+  "type": "section",
+  "tab": "ESP",
+  "label": "Targets"
+ },
+ {
+  "id": "esp_players",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "ESP: players (box + fill + glow + skeleton)",
+  "description": "Boxes with fill, glow, health bar, skeleton lines, name + distance",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function hrp() local c = plr.Character; return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 50), Orange = Color3.fromRGB(255, 140, 50), Gold = Color3.fromRGB(255, 210, 80),\n  White = Color3.fromRGB(255, 255, 255), Cyan = Color3.fromRGB(90, 220, 255), Purple = Color3.fromRGB(200, 100, 255),\n}\nlocal function espColor()\n  if _G.RB_CFG_ESP_RAINBOW then\n    return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)\n  end\n  return COLORS[_G.RB_CFG_ESP_COLOR or \"Red\"] or COLORS.Red\nend\nlocal function espFill()\n  local o = tonumber(_G.RB_CFG_ESP_FILL) or 0.25\n  return 1 - math.clamp(o, 0, 0.95)\nend\n\nlocal gui = _G.RB_ESP_PLAYERS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_PlayerESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_PLAYERS = gui\nend\nlocal slots = {}\nlocal function makeLine(parent)\n  local f = Instance.new(\"Frame\"); f.BackgroundColor3 = Color3.fromRGB(255, 255, 255); f.BorderSizePixel = 0\n  f.AnchorPoint = Vector2.new(0.5, 0.5); f.Visible = false; f.Parent = parent\n  return f\nend\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local fill = Instance.new(\"Frame\"); fill.Size = UDim2.fromScale(1, 1); fill.BackgroundColor3 = Color3.fromRGB(0, 0, 0)\n  fill.BackgroundTransparency = 0.75; fill.BorderSizePixel = 0; fill.Parent = holder\n  local glow = Instance.new(\"Frame\"); glow.BackgroundTransparency = 1; glow.Size = UDim2.fromScale(1, 1); glow.BorderSizePixel = 0; glow.Parent = holder\n  local gst = Instance.new(\"UIStroke\"); gst.Thickness = 5; gst.Transparency = 0.55; gst.Parent = glow\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1); bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Thickness = 1.6; st.Transparency = 0.05; st.Parent = bx\n  local barBg = Instance.new(\"Frame\"); barBg.Size = UDim2.new(0, 3, 1, 0); barBg.Position = UDim2.new(0, -6, 0, 0)\n  barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = holder\n  local bar = Instance.new(\"Frame\"); bar.Size = UDim2.new(1, 0, 1, 0); bar.AnchorPoint = Vector2.new(0, 1)\n  bar.Position = UDim2.new(0, 0, 1, 0); bar.BackgroundColor3 = Color3.fromRGB(80, 230, 90); bar.BorderSizePixel = 0; bar.Parent = barBg\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 120, 0, 16)\n  tag.Position = UDim2.new(0.5, -60, 0, -18); tag.TextSize = 12; tag.Font = Enum.Font.Code\n  tag.TextStrokeTransparency = 0.3; tag.Parent = holder\n  local lines = { makeLine(holder), makeLine(holder), makeLine(holder), makeLine(holder), makeLine(holder) }\n  return { holder = holder, fill = fill, glow = glow, gst = gst, bx = bx, st = st, bar = bar, tag = tag, lines = lines }\nend\nlocal function lineBetween(f, a, b, color)\n  if not a or not b then f.Visible = false return end\n  local dx, dy = b.X - a.X, b.Y - a.Y\n  local len = math.sqrt(dx * dx + dy * dy)\n  if len < 2 then f.Visible = false return end\n  f.Visible = true\n  f.Position = UDim2.new(0, (a.X + b.X) / 2, 0, (a.Y + b.Y) / 2)\n  f.Size = UDim2.fromOffset(len, 2)\n  f.Rotation = math.deg(math.atan2(dy, dx))\n  f.BackgroundColor3 = color\nend\n_G.RB_C_esp_players = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local plrs = game:GetService(\"Players\")\n  local cam = workspace.CurrentCamera\n  local me = hrp()\n  local n = 0\n  local color = espColor()\n  local fillT = espFill()\n  local glowOn = _G.RB_CFG_ESP_GLOW ~= false\n  local skelOn = _G.RB_CFG_ESP_SKEL ~= false\n  local range = tonumber(_G.RB_CFG_ESP_RANGE) or 300\n  if cam then\n    for _, p in ipairs(plrs:GetPlayers()) do\n      if p ~= plr and p.Character then\n        local r = p.Character:FindFirstChild(\"HumanoidRootPart\")\n        local h = p.Character:FindFirstChildOfClass(\"Humanoid\")\n        local dist = me and r and (r.Position - me.Position).Magnitude or 0\n        if r and h and h.Health > 0 and dist <= range then\n          local ok1, top = pcall(function() return cam:WorldToViewportPoint(r.Position + Vector3.new(0, 2.4, 0)) end)\n          local ok2, bot = pcall(function() return cam:WorldToViewportPoint(r.Position - Vector3.new(0, 3.0, 0)) end)\n          if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n            n = n + 1\n            local it = slots[n]\n            if not it then it = makeSlot(); slots[n] = it end\n            local bh = math.clamp(math.abs(bot.Y - top.Y), 24, 400)\n            local bw = math.clamp(bh * 0.42, 14, 220)\n            local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n            it.holder.Visible = true\n            it.holder.Position = UDim2.new(0, cx - bw / 2, 0, cy - bh / 2)\n            it.holder.Size = UDim2.fromOffset(bw, bh)\n            it.fill.BackgroundTransparency = fillT\n            it.st.Color = color\n            it.glow.Visible = glowOn\n            it.gst.Color = color\n            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)\n            it.bar.Size = UDim2.new(1, 0, ratio, 0)\n            it.tag.TextColor3 = color\n            it.tag.Text = string.format(\"%s %d [%d]\", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(dist + 0.5))\n            local L = it.lines\n            if skelOn then\n              local function sp(name)\n                local part = p.Character:FindFirstChild(name)\n                if part and part:IsA(\"BasePart\") then\n                  local okp, sv, on = pcall(function() return cam:WorldToViewportPoint(part.Position) end)\n                  if okp and on and sv.Z > 0 then return sv end\n                end\n              end\n              local head = sp(\"Head\")\n              local torso = sp(\"UpperTorso\") or sp(\"Torso\")\n              local la = sp(\"LeftUpperArm\") or sp(\"Left Arm\")\n              local ra = sp(\"RightUpperArm\") or sp(\"Right Arm\")\n              local ll = sp(\"LeftUpperLeg\") or sp(\"Left Leg\")\n              local rl = sp(\"RightUpperLeg\") or sp(\"Right Leg\")\n              lineBetween(L[1], head, torso, color)\n              lineBetween(L[2], torso, la, color)\n              lineBetween(L[3], torso, ra, color)\n              lineBetween(L[4], torso, ll, color)\n              lineBetween(L[5], torso, rl, color)\n            else\n              for _, ln in ipairs(L) do ln.Visible = false end\n            end\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
+  "onDisable": "if _G.RB_C_esp_players then pcall(function() _G.RB_C_esp_players:Disconnect() end) _G.RB_C_esp_players = nil end if _G.RB_ESP_PLAYERS then pcall(function() _G.RB_ESP_PLAYERS:Destroy() end) _G.RB_ESP_PLAYERS = nil end"
+ },
+ {
+  "id": "esp_drops",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "ESP: drops (boxes)",
+  "description": "Boxes with item name and distance on Workspace.Drops",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function hrp() local c = plr.Character; return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 50), Orange = Color3.fromRGB(255, 140, 50), Gold = Color3.fromRGB(255, 210, 80),\n  White = Color3.fromRGB(255, 255, 255), Cyan = Color3.fromRGB(90, 220, 255), Purple = Color3.fromRGB(200, 100, 255),\n}\nlocal function espColor()\n  if _G.RB_CFG_ESP_RAINBOW then\n    return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)\n  end\n  return COLORS[_G.RB_CFG_ESP_COLOR or \"Red\"] or COLORS.Red\nend\nlocal function espFill()\n  local o = tonumber(_G.RB_CFG_ESP_FILL) or 0.25\n  return 1 - math.clamp(o, 0, 0.95)\nend\n\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal gui = _G.RB_ESP_DROPS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_DropESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_DROPS = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local fill = Instance.new(\"Frame\"); fill.Size = UDim2.fromScale(1, 1); fill.BackgroundColor3 = Color3.fromRGB(0, 0, 0); fill.BorderSizePixel = 0; fill.Parent = holder\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1); bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Thickness = 1.5; st.Transparency = 0.1; st.Parent = bx\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 80, 0, 14)\n  tag.Position = UDim2.new(0.5, -40, 0, -16); tag.TextSize = 11; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder\n  return { holder = holder, fill = fill, bx = bx, st = st, tag = tag }\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_esp_drops = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local drops = workspace:FindFirstChild(\"Drops\")\n  local root = hrp(); local rp = root and root.Position\n  local n = 0\n  local color = espColor()\n  local fillT = espFill()\n  if drops and cam then\n    for _, d in ipairs(drops:GetChildren()) do\n      if n >= 60 then break end\n      local part = partOf(d)\n      if part then\n        local p = part.Position\n        local ok1, top = pcall(function() return cam:WorldToViewportPoint(p + Vector3.new(0, 1.5, 0)) end)\n        local ok2, bot = pcall(function() return cam:WorldToViewportPoint(p - Vector3.new(0, 1.5, 0)) end)\n        if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n          n = n + 1\n          local it = slots[n]\n          if not it then it = makeSlot(); slots[n] = it end\n          it.holder.Visible = true\n          local h = math.clamp(math.abs(bot.Y - top.Y), 16, 260)\n          local w = math.clamp(h * 0.6, 16, 150)\n          local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n          it.holder.Position = UDim2.new(0, cx - w / 2, 0, cy - h / 2)\n          it.holder.Size = UDim2.fromOffset(w, h)\n          it.fill.BackgroundTransparency = fillT\n          it.st.Color = color\n          it.tag.TextColor3 = color\n          local dist = rp and (p - rp).Magnitude or 0\n          it.tag.Text = string.format(\"%s [%d]\", tostring(d.Name), math.floor(dist + 0.5))\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
+  "onDisable": "if _G.RB_C_esp_drops then pcall(function() _G.RB_C_esp_drops:Disconnect() end) _G.RB_C_esp_drops = nil end if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end"
+ },
+ {
+  "id": "esp_nodes",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "ESP: resource nodes (kind + distance)",
+  "description": "Labels on tree / rock / ore / crystal nodes from PlanetNodes",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function hrp() local c = plr.Character; return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 50), Orange = Color3.fromRGB(255, 140, 50), Gold = Color3.fromRGB(255, 210, 80),\n  White = Color3.fromRGB(255, 255, 255), Cyan = Color3.fromRGB(90, 220, 255), Purple = Color3.fromRGB(200, 100, 255),\n}\nlocal function espColor()\n  if _G.RB_CFG_ESP_RAINBOW then\n    return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)\n  end\n  return COLORS[_G.RB_CFG_ESP_COLOR or \"Red\"] or COLORS.Red\nend\nlocal function espFill()\n  local o = tonumber(_G.RB_CFG_ESP_FILL) or 0.25\n  return 1 - math.clamp(o, 0, 0.95)\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal gui = _G.RB_ESP_NODES\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_NodeESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_NODES = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local l = Instance.new(\"TextLabel\"); l.BackgroundTransparency = 1; l.Size = UDim2.fromOffset(110, 14)\n  l.TextSize = 11; l.Font = Enum.Font.Code; l.TextStrokeTransparency = 0.4; l.Visible = false; l.Parent = gui\n  return l\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_esp_nodes = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local root = hrp(); local rp = root and root.Position; local n = 0\n  local color = espColor()\n  if cam and rp then\n    local want = _G.RB_CFG_NODE_KIND or \"tree\"\n    local range = tonumber(_G.RB_CFG_ESP_RANGE) or 300\n    for id, v in pairs(PN.live) do\n      if n >= 50 then break end\n      if v.node and (want == \"All\" or v.node.kind == want) then\n        local pos = v.node.cf.Position\n        local d = (pos - rp).Magnitude\n        if d < range then\n          local sp, on = cam:WorldToViewportPoint(pos)\n          if on then\n            n = n + 1\n            local it = slots[n]; if not it then it = makeSlot(); slots[n] = it end\n            it.Visible = true\n            it.Position = UDim2.new(0, sp.X - 55, 0, sp.Y - 16)\n            it.TextColor3 = color\n            it.Text = string.format(\"%s [%d]\", tostring(v.node.kind), math.floor(d))\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].Visible = false end\nend)\n",
+  "onDisable": "if _G.RB_C_esp_nodes then pcall(function() _G.RB_C_esp_nodes:Disconnect() end) _G.RB_C_esp_nodes = nil end if _G.RB_ESP_NODES then pcall(function() _G.RB_ESP_NODES:Destroy() end) _G.RB_ESP_NODES = nil end"
+ },
+ {
+  "id": "sec_style",
+  "type": "section",
+  "tab": "ESP",
+  "label": "Style"
+ },
+ {
+  "id": "esp_fill",
+  "type": "slider",
+  "tab": "ESP",
+  "label": "Box fill opacity",
+  "description": "Black fill inside ESP boxes",
+  "min": 0,
+  "max": 0.9,
+  "step": 0.05,
+  "default": 0.25,
+  "onChange": "_G.RB_CFG_ESP_FILL = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_glow",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Glow outline",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_GLOW = true",
+  "onDisable": "_G.RB_CFG_ESP_GLOW = false"
+ },
+ {
+  "id": "esp_skeleton",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Skeleton lines (players)",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_SKEL = true",
+  "onDisable": "_G.RB_CFG_ESP_SKEL = false"
+ },
+ {
+  "id": "esp_color",
+  "type": "dropdown",
+  "tab": "ESP",
+  "label": "ESP color",
+  "default": "Red",
+  "options": [
+   "Red",
+   "Orange",
+   "Gold",
+   "White",
+   "Cyan",
+   "Purple"
+  ],
+  "onChange": "_G.RB_CFG_ESP_COLOR = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_rainbow",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Rainbow ESP",
+  "description": "Cycles the ESP color",
+  "default": false,
+  "onEnable": "_G.RB_CFG_ESP_RAINBOW = true",
+  "onDisable": "_G.RB_CFG_ESP_RAINBOW = false"
+ },
+ {
+  "id": "esp_range",
+  "type": "slider",
+  "tab": "ESP",
+  "label": "ESP range",
+  "min": 50,
+  "max": 800,
+  "step": 10,
+  "default": 300,
+  "onChange": "_G.RB_CFG_ESP_RANGE = _G.RB_LAST_VALUE"
  }
 ]

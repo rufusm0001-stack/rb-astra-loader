@@ -14,7 +14,7 @@ local names = {"Ember", "Blood", "Ash"}
 local palettes = {
 	Ember = {rgb(255,143,69), rgb(24,22,23), rgb(35,31,31)},
 	Blood = {rgb(255,77,101), rgb(24,19,23), rgb(36,27,32)},
-	Ash = {rgb(172,193,227), rgb(20,23,29), rgb(30,35,43)},
+	Ash = {rgb(228,180,142), rgb(22,23,26), rgb(34,35,39)},
 }
 local pages = {
 	{"Farm","Choose what to gather and how to collect it."},
@@ -24,16 +24,19 @@ local pages = {
 	{"Traits","Review traits and selection preferences."},
 	{"Gear","Configure equipment and loadouts."},
 	{"Teleport","Choose destinations and travel preferences."},
+	{"ESP","Customize highlights and visibility."},
 }
 -- Each stroke is a polyline on a 20-unit grid.
 local paths = {
-	Farm={{10,18,10,10,14,6,18,6,17,10,14,12,10,12},{10,10,6,9,3,6,2,3,6,3,9,5,10,10},{5,18,15,18}},
-	Combat={{3,3,7,4,16,14},{3,3,4,7,14,16},{12,17,17,12},{15,15,18,18},{17,3,13,4,11,6},{17,3,16,7,14,9},{3,12,8,17},{2,18,8,12}},
-	Player={{10,2,13,3,14,6,13,9,10,10,7,9,6,6,7,3,10,2},{3,18,4,15,7,13,13,13,16,15,17,18}},
-	Build={{2,6,10,2,18,6,18,14,10,18,2,14,2,6,10,10,18,6},{10,10,10,18}},
-	Traits={{10,1,13,7,19,10,13,13,10,19,7,13,1,10,7,7,10,1},{10,8,10,12}},
-	Gear={{3,3,10,5,17,3,17,10,15,14,10,18,5,14,3,10,3,3},{10,5,10,14}},
+	Farm={{4,18,16,18},{10,18,10,10,8,6,5,5,2,5,3,9,6,11,10,11},{10,13,11,7,14,4,18,3,18,7,15,11,10,13}},
+	Combat={{10,3,13,3.7,16.3,7,17,10,16.3,13,13,16.3,10,17,7,16.3,3.7,13,3,10,3.7,7,7,3.7,10,3},{10,1,10,6},{10,14,10,19},{1,10,6,10},{14,10,19,10}},
+	Player={{10,2,12,2.6,13.5,4.5,13.5,7,12,9,10,9.5,8,9,6.5,7,6.5,4.5,8,2.6,10,2},{3,18,3.5,15,6,12.5,10,12,14,12.5,16.5,15,17,18}},
+	Build={{2,6,10,1.5,18,6,18,14,10,18.5,2,14,2,6,10,10.5,18,6},{10,10.5,10,18.5},{6,4,14,8}},
+	Traits={{8,4,10,9,15,11,10,13,8,18,6,13,1,11,6,9,8,4},{15,1,15,7},{12,4,18,4}},
+	Gear={{3,3,7,2,10,5,13,2,17,3,18,8,15,9,15,18,5,18,5,9,2,8,3,3},{7,2,7,6,10,9,13,6,13,2}},
 	Teleport={{2,9,18,2,11,18,9,11,2,9},{9,11,18,2}},
+	ESP={{1,10,4,6,7,4.5,10,4,13,4.5,16,6,19,10,16,14,13,15.5,10,16,7,15.5,4,14,1,10},
+		{10,7,12,8,13,10,12,12,10,13,8,12,7,10,8,8,10,7}},
 	search={{8,2,12,3,14,7,13,11,10,14,6,14,2,10,2,6,5,3,8,2},{12,12,18,18}},
 	style={{2,5,6,5},{10,5,18,5},{8,3,8,7},{2,14,12,14},{16,14,18,14},{14,12,14,16}},
 	close={{4,4,16,16},{4,16,16,4}}, minus={{4,10,16,10}},
@@ -69,9 +72,10 @@ end
 local function pointer(i)
 	return i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch
 end
-local function inside(o,p)
+-- Absolute bounds already include UIScale. Intersect with the scrolling viewport too.
+local function inside(o,p,view)
 	local a,b=o.AbsolutePosition,o.AbsoluteSize
-	return p.X>=a.X and p.Y>=a.Y and p.X<a.X+b.X and p.Y<a.Y+b.Y
+	return (not view or inside(view,p)) and p.X>=a.X and p.Y>=a.Y and p.X<a.X+b.X and p.Y<a.Y+b.Y
 end
 local function numeric(v,fallback)
 	local n=tonumber(v)
@@ -84,6 +88,7 @@ function Panel.BuildGui(parent)
 	local current,opened,capture,drag,drawerMode
 	local minimized,dead=false,false
 	local theme="Ember"
+	local drawerSwatches
 	local colors={}
 	local bindings=setmetatable({},{__mode="k"})
 	local function palette()
@@ -127,7 +132,7 @@ function Panel.BuildGui(parent)
 		for _,path in ipairs(paths[id] or paths.Traits) do
 			for i=1,#path-2,2 do
 				local a,b,c,d=path[i],path[i+1],path[i+2],path[i+3]
-				local line=box(g,0,0,math.sqrt((c-a)^2+(d-b)^2)*size/20+1,math.max(1.6,size*.075),2,key)
+				local line=box(g,0,0,math.sqrt((c-a)^2+(d-b)^2)*size/20+1.4,math.max(1.6,size*.09),2,key)
 				line.AnchorPoint=Vector2.new(.5,.5)
 				line.Position=px((a+c)*size/40,(b+d)*size/40)
 				line.Rotation=math.deg(math.atan2(d-b,c-a))
@@ -155,22 +160,23 @@ function Panel.BuildGui(parent)
 	local gui=make("ScreenGui",parent,{Name="CinderPanel",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,DisplayOrder=15})
 	local root=frame(gui,0,0,0,0)
 	root.Size=dim(1,0,1,0)
-	local win=box(root,0,0,W,H,16,"base")
+	-- Only the content scales. The anchor and drag deltas stay in screen pixels.
+	local anchor=frame(root,0,0,0,0)
+	anchor.Position=dim(.5,0,.5,0)
+	local win=box(anchor,0,0,W,H,16,"base")
 	win.AnchorPoint=Vector2.new(.5,.5)
-	win.Position=dim(.5,0,.5,0)
 	win.ClipsDescendants=true
 	border(win)
 	local scale=make("UIScale",win,{Scale=1})
 	local side=box(win,0,0,SIDE,H,0,"side")
 	box(side,SIDE-1,0,1,H,0,"line")
 	icon(side,"crest",20,24,35,"accent")
-	label(side,66,22,122,24,"CINDER",19,"text",bold)
-	label(side,67,47,116,15,"CLIENT  /  V.1",10,"accent",bold)
-	label(side,22,89,144,20,"WORKSPACE",10,"muted",bold)
-	box(side,18,440,155,1,0,"line")
+	label(side,66,23,122,36,"CINDER",20,"text",bold)
+	box(side,18,81,156,1,0,"line")
+	box(side,18,464,156,1,0,"line")
 	local header=frame(win,SIDE,0,BW,TOP)
-	local title=label(header,24,15,318,32,"",24,"text",bold)
-	local subtitle=label(header,25,48,338,20,"",12,"muted")
+	local title=label(header,24,11,330,36,"",27,"text",bold)
+	local subtitle=label(header,25,48,334,22,"",13,"muted")
 	local searchBox=box(header,366,25,218,36,10,"field")
 	local focusLine=border(searchBox)
 	icon(searchBox,"search",11,10,16,"muted")
@@ -201,8 +207,13 @@ function Panel.BuildGui(parent)
 		make("UIListLayout",s,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,8)})
 		return s
 	end
-	local nav=scroll(side,14,119,168,307)
+	local nav=scroll(side,14,94,168,358)
+	nav.UIListLayout.Padding=UDim.new(0,5) -- Eight 40px tabs plus seven gaps.
 	local body=frame(win,SIDE,TOP,BW,BH)
+	body.ClipsDescendants=true
+	local veil=box(body,0,0,BW,BH,0,"base")
+	veil.ZIndex=8
+	veil.BackgroundTransparency=1
 	local shade=frame(body,0,0,BW,BH,nil,"TextButton")
 	shade.Text=""
 	shade.AutoButtonColor=false
@@ -232,15 +243,16 @@ function Panel.BuildGui(parent)
 	tool(drawer,"close",314,14,function() showDrawer(nil) end)
 	shade.Activated:Connect(function() showDrawer(nil) end)
 	for index,item in ipairs({{"keys","Keybinds"},{"log","Activity log"}}) do
-		local y=454+(index-1)*40
+		local y=476+(index-1)*41
 		icon(side,item[1],26,y+10,17,"muted")
 		label(side,56,y,112,37,item[2],13,"muted",bold)
 		hit(side,14,y,164,37,function() showDrawer(item[2]) end)
 	end
-	label(side,24,566,150,16,"APPEARANCE",10,"muted",bold)
-	local themeName=label(side,39,583,124,21,theme,13,"text",bold)
-	box(side,24,590,8,8,4,"accent")
-	hit(side,14,557,164,51,function() showDrawer("Appearance") end)
+	box(side,18,564,156,1,0,"line")
+	local themeName=label(side,48,571,98,40,theme,14,"text",bold)
+	box(side,26,587,9,9,5,"accent")
+	icon(side,"style",148,583,16,"muted")
+	hit(side,14,571,164,40,function() showDrawer("Appearance") end)
 
 	local function swatches(p,x,y)
 		local rings={}
@@ -254,7 +266,7 @@ function Panel.BuildGui(parent)
 			hit(chip,0,0,74,32,function() setTheme(name) end)
 		end
 		return function()
-			for name,s in pairs(rings) do paint(s,name==theme and "accent" or "line","Color") end
+			for name,s in pairs(rings) do paint(s,name==theme and "accent" or "line","Color",true) end
 		end
 	end
 	refreshDrawer=function()
@@ -280,7 +292,8 @@ function Panel.BuildGui(parent)
 		if drawerMode=="Appearance" then
 			local card=box(list,0,0,330,88,10,"card")
 			label(card,16,8,290,24,"COLOR THEME",11,"muted",bold)
-			swatches(card,16,40)()
+			drawerSwatches=swatches(card,16,40)
+			drawerSwatches()
 		elseif drawerMode=="Activity log" then
 			for i=#logs,1,-1 do entry(logs[i]) end
 			if count==0 then entry("No activity yet.") end
@@ -333,7 +346,7 @@ function Panel.BuildGui(parent)
 				end
 			end
 		end
-		if drawerMode=="Appearance" then refreshDrawer() end
+		if drawerMode=="Appearance" then drawerSwatches() end
 		for _,fn in ipairs(callbacks) do fire(fn,name) end
 	end
 	local CW=BW-52
@@ -396,6 +409,13 @@ function Panel.BuildGui(parent)
 		local page=all[id]
 		if not page then return false end
 		dismiss()
+		if current and current~=page then
+			if current.slide then current.slide:Cancel() end
+			page.view.Position=px(36,10)
+			page.slide=tween(page.view,{Position=px(24,10)},.2)
+			veil.BackgroundTransparency=.42
+			tween(veil,{BackgroundTransparency=1},.18)
+		end
 		current=page
 		title.Text=page.name
 		subtitle.Text=page.subtitle
@@ -417,13 +437,13 @@ function Panel.BuildGui(parent)
 			p={rows={},name=tostring(id),subtitle="Customize your preferences."}
 			all[id]=p
 			table.insert(order,p)
-			p.tab=box(nav,0,0,162,37,9,"tint")
+			p.tab=box(nav,0,0,162,40,9,"tint")
 			p.tab.LayoutOrder=#order
 			p.tab.BackgroundTransparency=1
-			p.bar=box(p.tab,0,9,3,19,2,"accent")
+			p.bar=box(p.tab,0,10,3,20,2,"accent")
 			p.bar.Visible=false
-			p.caption=label(p.tab,42,0,116,37,"",14,"muted",bold)
-			hit(p.tab,0,0,162,37,function() setPage(id) end)
+			p.caption=label(p.tab,45,0,112,40,"",14,"muted",bold)
+			hit(p.tab,0,0,162,40,function() setPage(id) end)
 			p.view=scroll(body,24,10,BW-34,BH-20)
 			p.view.Visible=false
 			p.empty=label(p.view,0,0,CW,100,"No settings configured yet",14,"muted",regular,center)
@@ -433,7 +453,7 @@ function Panel.BuildGui(parent)
 		p.caption.Text=p.name
 		if p.glyph then p.glyph:Destroy() end
 		p.icon=spec.icon or p.icon or id
-		p.glyph=icon(p.tab,p.icon,11,9,19,"muted")
+		p.glyph=icon(p.tab,p.icon,12,10,20,"muted")
 		if not current or current==p then setPage(id) end
 	end
 	search:GetPropertyChangedSignal("Text"):Connect(function()
@@ -448,6 +468,39 @@ function Panel.BuildGui(parent)
 		local base=box(p,x,y,w,32,10,"field")
 		border(base)
 		return base,label(base,8,0,w-16,32,text,13,"accent",bold,center)
+	end
+	local function action(node,w,spec)
+		local x=CW-18-w
+		local outer=box(node,x-8,5,w+16,54,16,"accent")
+		local inner=box(node,x-4,9,w+8,46,13,"accent")
+		outer.BackgroundTransparency=1
+		inner.BackgroundTransparency=.93
+		local face=frame(node,x,13,w,38,10)
+		face.BackgroundTransparency=0
+		face.BackgroundColor3=rgb(255,255,255)
+		make("UIGradient",face,{Rotation=65,Color=ColorSequence.new({
+			ColorSequenceKeypoint.new(0,rgb(255,199,120)),
+			ColorSequenceKeypoint.new(.48,rgb(255,153,70)),
+			ColorSequenceKeypoint.new(1,rgb(242,99,38))})})
+		make("UIStroke",face,{Thickness=1,Color=rgb(255,218,158),Transparency=.55})
+		local caption=label(face,10,0,w-20,38,"",14,"ink",bold,center)
+		-- Keep the input surface stationary while the face depresses.
+		local pad=frame(node,x-4,10,w+8,44,nil,"TextButton")
+		pad.Text=""
+		pad.AutoButtonColor=false
+		local over,down=false,false
+		local function update()
+			tween(outer,{BackgroundTransparency=over and .91 or 1},.16)
+			tween(inner,{BackgroundTransparency=down and .88 or over and .76 or .93},.14)
+			tween(face,{Position=px(x,down and 15 or over and 12 or 13),
+				BackgroundColor3=down and rgb(224,212,201) or rgb(255,255,255)},down and .07 or .14)
+		end
+		pad.MouseEnter:Connect(function() over=true update() end)
+		pad.MouseLeave:Connect(function() over,down=false,false update() end)
+		pad.InputBegan:Connect(function(i) if pointer(i) then down=true update() end end)
+		pad.InputEnded:Connect(function(i) if pointer(i) then down=false update() end end)
+		pad.Activated:Connect(function() fire(spec.onClick) end)
+		return caption
 	end
 	local function startDrag(i,move,row)
 		if drag or not pointer(i) then return end
@@ -503,7 +556,7 @@ function Panel.BuildGui(parent)
 			if range then last.Position=dim(b,0,.5,0) end
 			read.Text=range and (fmt(v[1]).." ↔ "..fmt(v[2])) or fmt(v)
 		end
-		local pad=hit(node,CW-width-36,29,width+24,31)
+		local pad=hit(node,CW-width-36,23,width+24,41)
 		pad.InputBegan:Connect(function(i)
 			local index
 			startDrag(i,function(point)
@@ -564,7 +617,7 @@ function Panel.BuildGui(parent)
 				if item.tick.Visible then selected.Text=item.name end
 			end
 		end
-		hit(base,0,0,206,32,function()
+		hit(base,-4,-6,214,44,function()
 			if opened==r then closeDrop() return end
 			if #items==0 then return end
 			closeDrop()
@@ -572,11 +625,19 @@ function Panel.BuildGui(parent)
 			resize(r,76+height,true)
 			tween(r.arrow,{Rotation=180})
 			reflow(r.page,true)
-			task.delay(.21,function()
+			r.motion.Completed:Once(function(state)
+				if state~=Enum.PlaybackState.Completed then return end
+				-- Allow the section layout and automatic canvas to settle.
+				Run.RenderStepped:Wait()
 				if dead or opened~=r then return end
 				local view=r.page.view
-				local excess=node.AbsolutePosition.Y+node.AbsoluteSize.Y-view.AbsolutePosition.Y-view.AbsoluteSize.Y
-				if excess>0 then tween(view,{CanvasPosition=view.CanvasPosition+Vector2.new(0,excess/scale.Scale)}) end
+				local top=node.AbsolutePosition.Y-view.AbsolutePosition.Y
+				local bottom=top+node.AbsoluteSize.Y-view.AbsoluteSize.Y
+				local delta=top<0 and top or math.max(0,bottom)
+				if delta~=0 then
+					local y=math.max(0,view.CanvasPosition.Y+delta/scale.Scale)
+					tween(view,{CanvasPosition=Vector2.new(0,y)})
+				end
 			end)
 		end)
 	end
@@ -598,15 +659,11 @@ function Panel.BuildGui(parent)
 		r.content=0
 		r.collapsed=false
 		r.page.group=r
-		local cap=label(g,2,0,CW-48,34,string.upper(r.name),11,"accent",bold)
-		local line=box(g,0,17,0,1,0,"line")
-		local function divider()
-			local left=math.min(CW-40,cap.TextBounds.X/scale.Scale+16)
-			line.Position=px(left,17)
-			line.Size=px(CW-left-36,1)
-		end
-		cap:GetPropertyChangedSignal("TextBounds"):Connect(divider)
-		divider()
+		local cap=label(g,2,0,CW-56,34,string.upper(r.name),12,"muted",bold)
+		-- Measure in design units so resizing cannot shift the divider.
+		local bounds=game:GetService("TextService"):GetTextSize(cap.Text,12,bold,Vector2.new(10000,34))
+		local left=math.min(CW-40,bounds.X+16)
+		box(g,left,17,CW-left-36,1,0,"line").BackgroundTransparency=.32
 		r.arrow=icon(g,"down",CW-22,10,14,"muted")
 		r.stack=frame(g,0,38,CW,0)
 		r.stack.AutomaticSize=Enum.AutomaticSize.Y
@@ -622,6 +679,7 @@ function Panel.BuildGui(parent)
 			r.change(not r.value)
 		end)
 	end
+	local reserved={toggle=104,keybind=182,button=228,pill=224,dropdown=256}
 	local types={toggle=true,slider=true,range=true,dropdown=true,pill=true,button=true,section=true,keybind=true,theme=true}
 	local function addControl(id,spec)
 		local page=assert(all[id],"Unknown page "..tostring(id))
@@ -668,9 +726,9 @@ function Panel.BuildGui(parent)
 			node.MouseEnter:Connect(function() paint(node,"hover",nil,true) end)
 			node.MouseLeave:Connect(function() paint(node,"card",nil,true) end)
 			local desc=spec.description or ""
-			local width=CW-(kind=="toggle" and 104 or 290)
-			label(node,18,desc=="" and 20 or 10,width,24,r.name,14,"text",bold)
-			label(node,18,33,width,20,desc,12,"muted")
+			local width=CW-(reserved[kind] or 290)
+			label(node,18,desc=="" and 20 or 9,width,24,r.name,15,"text",bold)
+			if desc~="" then label(node,18,33,width,21,desc,13,"muted") end
 			if kind=="toggle" then switch(r)
 			elseif kind=="slider" or kind=="range" then slider(r,kind=="range")
 			elseif kind=="dropdown" then dropdown(r)
@@ -680,18 +738,19 @@ function Panel.BuildGui(parent)
 				value=theme
 			else
 				local w=kind=="keybind" and 130 or 172
-				local base,caption=pill(node,CW-18-w,16,w,"")
+				local base,caption
 				if kind=="button" then
-					paint(base,"accent")
-					paint(caption,"ink","TextColor3")
+					caption=action(node,w,spec)
 					if value==nil then value="Run" end
-					hit(base,0,0,w,32,function() fire(spec.onClick) end)
-				elseif kind=="keybind" then
+				else
+					base,caption=pill(node,CW-18-w,16,w,"")
+				end
+				if kind=="keybind" then
 					r.normalize=function(v)
 						if typeof(v)=="EnumItem" then return v.Name end
 						return tostring(v or "Unbound")
 					end
-					hit(base,0,0,w,32,function()
+					r.captureTarget=hit(base,-4,-6,w+8,44,function()
 						if capture==r then cancelCapture() return end
 						cancelCapture()
 						capture=r
@@ -731,11 +790,11 @@ function Panel.BuildGui(parent)
 
 	-- Keep the window center in viewport pixels, independent of its content scale.
 	local offset=Vector2.zero
-	local windowMotion
+	local windowMotion,anchorMotion
 	local function fit(animate)
 		local size=root.AbsoluteSize
 		if size.X<=0 or size.Y<=0 then return end
-		local s=math.min(1,size.X/(W+24),size.Y/(H+24))
+		local s=math.min(1.35,size.X/(W+24),size.Y/(H+24))
 		scale.Scale=s
 		local dx=math.max(0,(size.X-W*s)/2)
 		local dy=math.max(0,(size.Y-(minimized and TOP or H)*s)/2)
@@ -743,10 +802,13 @@ function Panel.BuildGui(parent)
 		local position=dim(.5,offset.X,.5,offset.Y)
 		local targetSize=px(W,minimized and TOP or H)
 		if windowMotion then windowMotion:Cancel() end
+		if anchorMotion then anchorMotion:Cancel() end
 		if animate==true then
-			windowMotion=tween(win,{Position=position,Size=targetSize},.23)
+			anchorMotion=tween(anchor,{Position=position},.23)
+			windowMotion=tween(win,{Size=targetSize},.23)
 		else
-			win.Position=position
+			anchor.Position=position
+			anchorMotion=nil
 			win.Size=targetSize
 			windowMotion=nil
 		end
@@ -793,8 +855,8 @@ function Panel.BuildGui(parent)
 	listen(Input.InputBegan,function(i)
 		if dead or not gui.Enabled then return end
 		if pointer(i) then
-			if opened and not inside(opened.node,i.Position) then closeDrop() end
-			if capture and not inside(capture.node,i.Position) then cancelCapture() end
+			if opened and not inside(opened.node,i.Position,opened.page.view) then closeDrop() end
+			if capture and not inside(capture.captureTarget,i.Position,capture.page.view) then cancelCapture() end
 		elseif i.UserInputType==Enum.UserInputType.Keyboard and not Input:GetFocusedTextBox() then
 			local key=i.KeyCode
 			if key==Enum.KeyCode.Escape then
@@ -824,6 +886,7 @@ function Panel.BuildGui(parent)
 	fx.ClipsDescendants=true
 	fx.ZIndex=3
 	local halo=box(fx,0,0,118,TOP-16,0,"accent")
+	halo.BackgroundTransparency=.93
 	make("UIGradient",halo,{Transparency=NumberSequence.new({
 		NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.25,.1),NumberSequenceKeypoint.new(1,1)})})
 	local motes={}

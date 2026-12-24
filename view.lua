@@ -48,10 +48,10 @@ if not api then
 end
 
 local ALIVE = true
-local PAGES = { "Farm", "Combat", "Player", "Build", "Traits", "Gear", "Teleport" }
+local PAGES = { "Farm", "Combat", "Player", "Build", "Traits", "Gear", "Teleport", "ESP" }
 local ALIAS = {
   FARM = "Farm", COMBAT = "Combat", PLAYER = "Player", BUILD = "Build",
-  TRAITS = "Traits", GEAR = "Gear", TELEPORT = "Teleport",
+  TRAITS = "Traits", GEAR = "Gear", TELEPORT = "Teleport", ESP = "ESP",
 }
 
 local function runAction(code, value)
