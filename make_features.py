@@ -2568,6 +2568,25 @@ ensureItem = function(key, depth)
   if hasItem(key) then return true end
   if def.job and tostring(plr:GetAttribute("Job") or "") ~= tostring(def.job) then
     local Jobs = RS:WaitForChild("Remotes"):WaitForChild("Jobs")
+    -- need to be at the Job Board for the job change to be accepted
+    local jp, jpd = nil, 1e9
+    for _, d in ipairs(workspace:GetDescendants()) do
+      if d:IsA("ProximityPrompt") and string.lower(tostring(d.ActionText or "")):find("pick a job") then
+        local pp = gpPos(d)
+        if pp then
+          local r0 = root()
+          local dd = r0 and (pp - r0.Position).Magnitude or 1e9
+          if dd < jpd then jpd, jp = dd, pp end
+        end
+      end
+    end
+    if jp and jpd > 10 then
+      if not travelToPos(Vector3.new(jp.X, jp.Y + 3, jp.Z)) then
+        local r0 = root()
+        if r0 and jpd < 400 then r0.CFrame = CFrame.new(Vector3.new(jp.X, jp.Y + 3, jp.Z)) end
+      end
+      task.wait(0.25)
+    end
     pcall(function() Jobs:FireServer("take", def.job) end)
     if type(_G.RB.log) == "function" then _G.RB.log("gear: taking job " .. tostring(def.job) .. " for " .. tostring(key)) end
     for _ = 1, 15 do
