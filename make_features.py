@@ -190,6 +190,38 @@ local function kindOk(kind)
   local want = _G.RB_CFG_NODE_KIND or "All"
   return want == "All" or kind == tostring(want)
 end
+local function waitCollect(pos, timeout)
+  if _G.RB_CFG_GATHER_PICKUP == false then return 0 end
+  local deadline = os.clock() + (timeout or 2.8)
+  local idleStart = nil
+  local taken = 0
+  while os.clock() < deadline do
+    local root = hrp()
+    if not root then break end
+    local drops = workspace:FindFirstChild("Drops")
+    local target = nil
+    if drops then
+      for _, d in ipairs(drops:GetChildren()) do
+        local part = partOf(d)
+        if part and (part.Position - pos).Magnitude < 80 then target = part break end
+      end
+    end
+    if target then
+      travelTo(target.Position + Vector3.new(0, 3, 0))
+      pcall(function() Gather:FireServer("take", target) end)
+      taken = taken + 1
+      task.wait(0.3)
+      idleStart = nil
+    else
+      if taken > 0 then
+        if not idleStart then idleStart = os.clock() end
+        if os.clock() - idleStart > 0.7 then break end
+      end
+      task.wait(0.15)
+    end
+  end
+  return taken
+end
 local function collectNear(root, radius, maxN)
   local drops = workspace:FindFirstChild("Drops")
   if not drops then return 0 end
@@ -270,11 +302,10 @@ _G.RB_T_farm_gather = task.spawn(function()
           end
         end
         task.wait((tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000 + math.random() * 0.05)
-        -- if the node just died, wait for drops then collect immediately
+        -- if the node just died, wait for drops to spawn then collect all around it before moving on
         if PN.live[node.id] == nil and _G.RB_CFG_GATHER_PICKUP ~= false then
-          task.wait(0.35)
-          local r2 = hrp()
-          if r2 then collectNear(r2, 70, 4) end
+          task.wait(0.3)
+          waitCollect(pos, 2.8)
         end
       else
         task.wait(0.4)
@@ -973,8 +1004,11 @@ _G.RB_C_jumpboost = UIS.JumpRequest:Connect(function()
     task.defer(function()
       local r2 = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
       if r2 then
+        local up = r2.CFrame.UpVector
         local vel = r2.AssemblyLinearVelocity
-        r2.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(vel.Y, jp + 2), vel.Z)
+        local along = vel:Dot(up)
+        local tangent = vel - up * along
+        r2.AssemblyLinearVelocity = tangent + up * math.max(along, jp + 2)
       end
     end)
   end
@@ -2129,7 +2163,7 @@ PLANET_OPTIONS = [
     "9: Deadly 1800", "10: Deadly 3000", "11: Deadly 1500",
 ]
 add(id="tp_planet_sel", type="dropdown", tab="TELEPORT", label="Planet to teleport to",
-    description="Direct teleport (long distance) to the planet surface", default=PLANET_OPTIONS[0],
+    description="Direct teleport attempt to planet surface (server anti-cheat may rescue you back; log says blocked)", default=PLANET_OPTIONS[0],
     options=PLANET_OPTIONS, onChange=r"_G.RB_CFG_PLANET = _G.RB_LAST_VALUE")
 add(id="tp_planet_go", type="button", tab="TELEPORT", label="Teleport: selected planet (direct)",
     onClick=COMMON + r"""
