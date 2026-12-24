@@ -30,34 +30,94 @@ local function firePrompt(p)
   task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))
   pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)
 end
-local function ourGuis()
-  local list, seen = {}, {}
-  local roots = {}
-  pcall(function() if gethui then roots[#roots + 1] = gethui() end end)
-  pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
-  pcall(function() roots[#roots + 1] = plr:FindFirstChild("PlayerGui") end)
-  for _, root in ipairs(roots) do
-    if root then
-      for _, g in ipairs(root:GetChildren()) do
-        if g:IsA("ScreenGui") and not seen[g] and (g.Name == "CinderPanel" or string.sub(g.Name, 1, 2) == "RB") then
-          seen[g] = true
-          list[#list + 1] = g
-        end
-      end
+local function gameGlobals()
+  if type(getrenv) == "function" then
+    local ok, env = pcall(getrenv)
+    if ok and type(env) == "table" then
+      if type(env._G) == "table" then return env._G end
+      return env
     end
   end
-  return list
+  return _G
+end
+local function combatAttack()
+  local gg = gameGlobals()
+  if type(gg.CombatAttack) == "function" then
+    local ok, res = pcall(gg.CombatAttack)
+    if ok then return true end
+  end
+  return false
+end
+local function gatherHitAt(cf, step)
+  local gg = gameGlobals()
+  if type(gg.GatherHit) ~= "function" then return false end
+  local pos = cf.Position
+  local dummy = Instance.new("Part")
+  dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
+  dummy.CFrame = CFrame.lookAt(pos + Vector3.new(0, 2, 0) + cf.LookVector * 1.5, pos + Vector3.new(0, 2, 0))
+  dummy.Parent = workspace
+  local ok = pcall(gg.GatherHit, step or 3, dummy)
+  dummy:Destroy()
+  return ok
+end
+local function travelTo(dest, speed)
+  local r = hrp()
+  if not r or not dest then return false end
+  speed = tonumber(speed) or tonumber(_G.RB_CFG_TRAVEL) or 220
+  local n = 0
+  while n < 4000 do
+    n = n + 1
+    local rr = hrp()
+    if not rr then return false end
+    local cur = rr.Position
+    local to = dest - cur
+    local d = to.Magnitude
+    if d < 2 then break end
+    local stepLen = math.min(d, math.max(speed * (1 / 60) * 1.2, 0.5))
+    if stepLen > 8 then stepLen = 8 end
+    local dir = to / d
+    local newPos = cur + dir * stepLen
+    local flat = Vector3.new(dir.X, 0, dir.Z)
+    if flat.Magnitude > 0.01 then
+      local gy = nil
+      pcall(function()
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { plr.Character }
+        local hit = workspace:Raycast(newPos + Vector3.new(0, 30, 0), Vector3.new(0, -80, 0), params)
+        if hit then gy = hit.Position.Y + 3 end
+      end)
+      newPos = Vector3.new(newPos.X, gy or cur.Y, newPos.Z)
+      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
+    else
+      pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
+    end
+    task.wait()
+  end
+  return true
+end
+local function overWin()
+  local ui = _G.RB_UI
+  local win = ui and ui.api and ui.api.window
+  if not win or not win.Parent then return false end
+  local mp = game:GetService("UserInputService"):GetMouseLocation()
+  local ap, as = win.AbsolutePosition, win.AbsoluteSize
+  return mp.X >= ap.X and mp.Y >= ap.Y and mp.X <= ap.X + as.X and mp.Y <= ap.Y + as.Y
 end
 local function clickWorld()
   if type(mouse1click) ~= "function" then return false end
-  local gs = ourGuis()
-  local st = {}
-  for _, g in ipairs(gs) do st[#st + 1] = { g = g, en = g.Enabled }; pcall(function() g.Enabled = false end) end
-  task.wait(0.02)
-  local ok = pcall(mouse1click)
-  task.wait(0.02)
-  for _, x in ipairs(st) do pcall(function() x.g.Enabled = x.en end) end
-  return ok
+  if overWin() then
+    local ui = _G.RB_UI
+    local g = ui and ui.api and ui.api.gui
+    local was = g and g.Enabled
+    if g then pcall(function() g.Enabled = false end) end
+    task.wait(0.02)
+    local ok = pcall(mouse1click)
+    task.wait(0.02)
+    if g then pcall(function() g.Enabled = was end) end
+    return ok
+  end
+  return pcall(mouse1click)
 end
 """
 
@@ -81,7 +141,7 @@ def sect(tab, label):
 sect("FARM", "Harvest")
 add(id="farm_kind", type="dropdown", tab="FARM", label="Gather node kind",
     description="Which resource nodes to target",
-    default="tree", options=["tree", "rock", "ore", "crystal", "fiber", "food", "crop", "All"],
+    default="All", options=["All", "tree", "bush", "rock", "ore", "crystal", "fiber", "food", "crop"],
     onChange=r"_G.RB_CFG_NODE_KIND = _G.RB_LAST_VALUE")
 
 add(id="farm_auto_gather", type="toggle", tab="FARM", label="Auto gather nodes (real swing / prompts)",
@@ -102,8 +162,7 @@ local function pickDrops(root, maxN)
     if flt == "All" or tostring(d.Name) == tostring(flt) then
       local part = partOf(d)
       if part and (part.Position - root.Position).Magnitude < 350 then
-        root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))
-        task.wait(0.08)
+        travelTo(part.Position + Vector3.new(0, 3, 0))
         pcall(function() Gather:FireServer("take", part) end)
         task.wait(0.12)
         n = n + 1
@@ -133,14 +192,12 @@ _G.RB_T_farm_gather = task.spawn(function()
           task.wait(0.45)
         end
         local stand = pos + node.cf.LookVector * 2.6 + Vector3.new(0, 3, 0)
-        root.CFrame = CFrame.lookAt(stand, pos)
-        task.wait(0.14)
+        travelTo(stand)
+        pcall(function() hrp().CFrame = CFrame.lookAt(hrp().Position, pos) end)
+        task.wait(0.1)
         local kind = node.kind
         if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
-          if type(mouse1click) == "function" then
-            clickWorld()
-          else
-            pcall(function() game:GetService("ReplicatedStorage").Remotes.AnimAction:FireServer("ToolSwing") end)
+          if not gatherHitAt(node.cf, tonumber(_G.RB_CFG_HITPOWER) or 3) then
             pcall(function() Gather:FireServer("hit", node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
           end
         else
@@ -182,8 +239,8 @@ _G.RB_T_farm_prompts = task.spawn(function()
           if (at:find("pick up") or at:find("pick berries") or at:find("harvest")) and not at:find("job") then
             local pp = promptPos(d)
             if pp and (pp - r.Position).Magnitude < 40 then
-              r.CFrame = CFrame.new(pp + Vector3.new(0, 4, 0))
-              task.wait(0.12)
+              travelTo(pp + Vector3.new(0, 4, 0))
+              task.wait(0.1)
               firePrompt(d)
             end
           end
@@ -231,8 +288,7 @@ _G.RB_T_farm_drops = task.spawn(function()
         end
       end
       if best and bestd < 400 then
-        h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0))
-        task.wait(0.12)
+        travelTo(best.Position + Vector3.new(0, 3, 0))
         pcall(function() Gather:FireServer("take", best) end)
         task.wait(0.22 + math.random() * 0.12)
       else
@@ -284,8 +340,8 @@ if type(_G.RB.log) == "function" then _G.RB.log("job: take " .. job) end
 
 # ------------------------------------------------------------------ COMBAT
 sect("COMBAT", "Attacks")
-add(id="combat_auto_swing", type="toggle", tab="COMBAT", label="Auto swing (equipped tool, real click)",
-    description="Equips a tool and performs real left-click swings with the panel briefly hidden", default=False,
+add(id="combat_auto_swing", type="toggle", tab="COMBAT", label="Auto swing (equipped tool - game CombatAttack, no clicks)",
+    description="Equips a tool and triggers the game's own CombatAttack (tool swing + Gather hit + FX) without mouse clicks", default=False,
     onEnable=COMMON + r"""
 _G.RB_T_combat_swing = task.spawn(function()
   while true do
@@ -298,22 +354,23 @@ _G.RB_T_combat_swing = task.spawn(function()
         if tool then pcall(function() h:EquipTool(tool) end) task.wait(0.15) end
       end
       if tool then
-        clickWorld()
-        pcall(function() tool:Activate() end)
+        if not combatAttack() then pcall(function() tool:Activate() end) end
       end
     end
-    task.wait(0.3 + math.random() * 0.12)
+    task.wait(0.28 + math.random() * 0.1)
   end
 end)
 """,
     onDisable=r"if _G.RB_T_combat_swing then pcall(task.cancel, _G.RB_T_combat_swing) _G.RB_T_combat_swing = nil end")
 
-add(id="combat_auto_punch", type="toggle", tab="COMBAT", label="Auto punch (real click, panel hidden)",
-    description="Performs real left clicks so punches count like manual input", default=False,
+add(id="combat_auto_punch", type="toggle", tab="COMBAT", label="Auto punch (game CombatAttack - no clicks)",
+    description="Calls the game's CombatAttack directly - no mouse clicks, never touches any UI", default=False,
     onEnable=COMMON + r"""
 _G.RB_T_combat_punch = task.spawn(function()
   while true do
-    clickWorld()
+    if not combatAttack() then
+      pcall(function() game:GetService("ReplicatedStorage").Remotes.AnimAction:FireServer("PunchJab") end)
+    end
     task.wait((tonumber(_G.RB_CFG_PUNCH_DELAY) or 180) / 1000)
   end
 end)
@@ -323,15 +380,17 @@ end)
 add(id="combat_punch_delay", type="slider", tab="COMBAT", label="Punch delay (ms)", min=80, max=600, step=20, default=180,
     onChange=r"_G.RB_CFG_PUNCH_DELAY = _G.RB_LAST_VALUE")
 
-add(id="combat_killaura", type="toggle", tab="COMBAT", label="Kill aura (swing at nearby players)",
-    default=False,
+add(id="combat_killaura", type="toggle", tab="COMBAT", label="Kill aura (auto face + step in + CombatAttack)",
+    description="Finds nearest player in range, faces them, moves within fist reach and attacks via game CombatAttack - no aim from you, no clicks", default=False,
     onEnable=COMMON + r"""
 _G.RB_T_combat_aura = task.spawn(function()
   local plrs = game:GetService("Players")
+  local lastLog = 0
   while true do
     local c = char(); local h = hum(); local r = hrp()
     if h and c and r then
-      local best, bestd = nil, 16
+      local range = tonumber(_G.RB_CFG_KILLAURA_RANGE) or 40
+      local best, bestd = nil, range
       for _, p in ipairs(plrs:GetPlayers()) do
         if p ~= plr and p.Character then
           local pr = p.Character:FindFirstChild("HumanoidRootPart")
@@ -343,15 +402,37 @@ _G.RB_T_combat_aura = task.spawn(function()
         end
       end
       if best then
-        pcall(function() r.CFrame = CFrame.lookAt(r.Position, best.Position) end)
-        clickWorld()
+        local r2 = hrp()
+        if r2 then
+          local to = best.Position - r2.Position
+          local dist = to.Magnitude
+          if dist > 3 then
+            local dir = Vector3.new(to.X, 0, to.Z)
+            if dir.Magnitude > 0.01 then
+              dir = dir.Unit
+              local dest = best.Position - dir * 2.2
+              travelTo(dest, math.max(tonumber(_G.RB_CFG_TRAVEL) or 220, 260))
+            end
+          end
+          r2 = hrp()
+          if r2 then
+            pcall(function() r2.CFrame = CFrame.lookAt(r2.Position, best.Position) end)
+            if not combatAttack() then
+              lastLog = lastLog + 1
+              if lastLog % 40 == 1 and type(_G.RB.log) == "function" then _G.RB.log("killaura: CombatAttack not found") end
+            end
+          end
+        end
       end
     end
-    task.wait(0.25 + math.random() * 0.1)
+    task.wait(0.32)
   end
 end)
 """,
     onDisable=r"if _G.RB_T_combat_aura then pcall(task.cancel, _G.RB_T_combat_aura) _G.RB_T_combat_aura = nil end")
+
+add(id="combat_killaura_range", type="slider", tab="COMBAT", label="Kill aura range", min=10, max=120, step=5, default=40,
+    onChange=r"_G.RB_CFG_KILLAURA_RANGE = _G.RB_LAST_VALUE")
 
 AIM_CORE = r"""
 local plrs = game:GetService("Players")
@@ -399,18 +480,19 @@ local lastAimT = os.clock()
 local function aimCamStep()
   local cam = workspace.CurrentCamera
   local me = hrp()
+  local now = os.clock()
+  local dt = math.clamp(now - lastAimT, 0.001, 0.05)
+  lastAimT = now
   if not cam or not me then _G.RB_AIM_TARGET = nil return nil, false, cam end
   if not aimActive() then _G.RB_AIM_TARGET = nil return nil, false, cam end
   local target = findAimTarget(me)
   _G.RB_AIM_TARGET = target
   if target then
-    local now = os.clock()
-    local dt = math.clamp(now - lastAimT, 0.001, 0.1)
-    lastAimT = now
     local smooth = math.clamp(tonumber(_G.RB_CFG_AIM_SMOOTH) or 12, 1, 30)
-    local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
-    local alpha = 1 - math.exp(-smooth * dt)
-    cam.CFrame = cam.CFrame:Lerp(desired, alpha)
+    local eye = cam.CFrame.Position
+    local desired = CFrame.lookAt(eye, target.Position)
+    local alpha = math.clamp(1 - math.exp(-smooth * dt), 0.02, 0.5)
+    pcall(function() cam.CFrame = cam.CFrame:Lerp(desired, alpha) end)
   end
   return target, true, cam
 end
@@ -642,7 +724,8 @@ local function startCframeWalk()
       local hit2 = workspace:Raycast(newPos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
       if hit and hit2 then
         local keep = pos.Y - hit.Position.Y
-        newPos = Vector3.new(newPos.X, hit2.Position.Y + keep, newPos.Z)
+        local wantY = hit2.Position.Y + keep
+        newPos = Vector3.new(newPos.X, pos.Y + (wantY - pos.Y) * 0.65, newPos.Z)
       end
     end
     local rot = r.CFrame - pos
@@ -655,6 +738,10 @@ if v > 16 then startCframeWalk() else
 end
 """)
 
+add(id="travel_speed", type="slider", tab="PLAYER", label="CFrame travel speed (studs/s)",
+    description="How fast the quick CFrame move runs for farming / gear / drops (no teleports)", min=50, max=800, step=10, default=220,
+    onChange=r"_G.RB_CFG_TRAVEL = _G.RB_LAST_VALUE")
+
 add(id="player_jump", type="slider", tab="PLAYER", label="Jump power", description="Enforced every frame", min=50, max=500, step=5, default=50,
     onChange=r"""
 local v = _G.RB_LAST_VALUE
@@ -663,24 +750,6 @@ _G.RB_CFG_JUMP = v
 local c = plr.Character
 local h = c and c:FindFirstChildOfClass("Humanoid")
 if h then h.UseJumpPower = true; h.JumpPower = v end
-""")
-
-add(id="player_reset_stats", type="button", tab="PLAYER", label="Reset speed & jump",
-    onClick=r"""
-_G.RB_CFG_SPEED = 16
-_G.RB_CFG_JUMP = 50
-local p = game:GetService("Players").LocalPlayer
-local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-if h then h.WalkSpeed = 16; h.JumpPower = 50 end
-_G.RB_CFG_CFWALK = 16
-_G.RB_CFG_SPEED = 16
-if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end
-""")
-
-add(id="player_respawn", type="button", tab="PLAYER", label="Respawn (reset character)",
-    onClick=COMMON + r"""
-local h = hum()
-if h then h.Health = 0 end
 """)
 
 add(id="player_antiafk", type="toggle", tab="PLAYER", label="Anti-AFK (tiny jiggle)", default=False,
@@ -699,98 +768,6 @@ _G.RB_T_player_antiafk = task.spawn(function()
 end)
 """,
     onDisable=r"if _G.RB_T_player_antiafk then pcall(task.cancel, _G.RB_T_player_antiafk) _G.RB_T_player_antiafk = nil end")
-
-add(id="player_cframe_speed", type="toggle", tab="PLAYER", label="CFrame walk speed (extra boost toggle)",
-    description="Same CFrame boosted run as the Walk speed slider - needs a value > 16 in CFrame walk speed", default=False,
-    onEnable=COMMON + r"""
-local plr = game:GetService("Players").LocalPlayer
-if not _G.RB_CFG_CFWALK or tonumber(_G.RB_CFG_CFWALK) <= 16 then _G.RB_CFG_CFWALK = tonumber(_G.RB_CFG_SPEED) or 80 end
-if tonumber(_G.RB_CFG_SPEED or 0) <= 16 then _G.RB_CFG_SPEED = tonumber(_G.RB_CFG_CFWALK) or 80 end
-
-local RS = game:GetService("RunService")
-local function startCframeWalk()
-  if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) end
-  _G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
-    local ch = plr.Character
-    local hh = ch and ch:FindFirstChildOfClass("Humanoid")
-    local r = ch and ch:FindFirstChild("HumanoidRootPart")
-    if not (hh and r) then return end
-    if hh.WalkSpeed ~= 16 then hh.WalkSpeed = 16 end
-    local sp = tonumber(_G.RB_CFG_CFWALK) or 16
-    if sp <= 16 then return end
-    local md = hh.MoveDirection
-    if not md or md.Magnitude < 0.01 then return end
-    local flat = Vector3.new(md.X, 0, md.Z)
-    if flat.Magnitude < 0.01 then return end
-    flat = flat.Unit
-    local pos = r.Position
-    local newPos = pos + flat * ((sp - 16) * dt)
-    local state = hh:GetState()
-    local grounded = state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.RunningNoPhysics or state == Enum.HumanoidStateType.Landed or state == Enum.HumanoidStateType.Idle or state == Enum.HumanoidStateType.Climbing
-    if grounded then
-      local params = RaycastParams.new()
-      params.FilterType = Enum.RaycastFilterType.Exclude
-      params.FilterDescendantsInstances = { ch }
-      local hit = workspace:Raycast(pos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
-      local hit2 = workspace:Raycast(newPos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
-      if hit and hit2 then
-        local keep = pos.Y - hit.Position.Y
-        newPos = Vector3.new(newPos.X, hit2.Position.Y + keep, newPos.Z)
-      end
-    end
-    local rot = r.CFrame - pos
-    r.CFrame = CFrame.new(newPos) * rot
-  end)
-end
-startCframeWalk()
-""",
-    onDisable=r"if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end")
-
-add(id="player_cframe_value", type="slider", tab="PLAYER", label="CFrame walk speed (extra)", min=16, max=400, step=2, default=80,
-    onChange=r"""
-_G.RB_CFG_CFWALK = _G.RB_LAST_VALUE
-if tonumber(_G.RB_CFG_CFWALK) and tonumber(_G.RB_CFG_CFWALK) > 16 and not _G.RB_C_cframewalk then
-  local plr = game:GetService("Players").LocalPlayer
-
-local RS = game:GetService("RunService")
-local function startCframeWalk()
-  if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) end
-  _G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
-    local ch = plr.Character
-    local hh = ch and ch:FindFirstChildOfClass("Humanoid")
-    local r = ch and ch:FindFirstChild("HumanoidRootPart")
-    if not (hh and r) then return end
-    if hh.WalkSpeed ~= 16 then hh.WalkSpeed = 16 end
-    local sp = tonumber(_G.RB_CFG_CFWALK) or 16
-    if sp <= 16 then return end
-    local md = hh.MoveDirection
-    if not md or md.Magnitude < 0.01 then return end
-    local flat = Vector3.new(md.X, 0, md.Z)
-    if flat.Magnitude < 0.01 then return end
-    flat = flat.Unit
-    local pos = r.Position
-    local newPos = pos + flat * ((sp - 16) * dt)
-    local state = hh:GetState()
-    local grounded = state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.RunningNoPhysics or state == Enum.HumanoidStateType.Landed or state == Enum.HumanoidStateType.Idle or state == Enum.HumanoidStateType.Climbing
-    if grounded then
-      local params = RaycastParams.new()
-      params.FilterType = Enum.RaycastFilterType.Exclude
-      params.FilterDescendantsInstances = { ch }
-      local hit = workspace:Raycast(pos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
-      local hit2 = workspace:Raycast(newPos + Vector3.new(0, 3, 0), Vector3.new(0, -30, 0), params)
-      if hit and hit2 then
-        local keep = pos.Y - hit.Position.Y
-        newPos = Vector3.new(newPos.X, hit2.Position.Y + keep, newPos.Z)
-      end
-    end
-    local rot = r.CFrame - pos
-    r.CFrame = CFrame.new(newPos) * rot
-  end)
-end
-
-  startCframeWalk()
-end
-""")
 
 add(id="player_infjump", type="toggle", tab="PLAYER", label="Infinite jump",
     description="Auto-jumps whenever you press jump", default=False,
@@ -898,8 +875,7 @@ _G.RB_T_build_feed = task.spawn(function()
           if string.find(string.lower(tostring(d.Name)), string.lower(needItem), 1, true) then
             local part = partOf(d)
             if part then
-              root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))
-              task.wait(0.12)
+              travelTo(part.Position + Vector3.new(0, 3, 0))
               pcall(function() Gather:FireServer("take", part) end)
               took = true
               break
@@ -918,16 +894,14 @@ _G.RB_T_build_feed = task.spawn(function()
             end
           end
           if best then
-            root.CFrame = CFrame.new(best.node.cf.Position + Vector3.new(0, 4, 0))
-            task.wait(0.15)
+            travelTo(best.node.cf.Position + Vector3.new(0, 4, 0))
             pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
           end
         end
       end
       local pp = promptPos(prompt)
       if pp then
-        root.CFrame = CFrame.new(pp + Vector3.new(0, 3, 0))
-        task.wait(0.15)
+        travelTo(pp + Vector3.new(0, 3, 0))
         firePrompt(prompt)
       end
       task.wait(0.35)
@@ -966,8 +940,7 @@ _G.RB_T_build_upgrade = task.spawn(function()
       if pr then
         local pp = promptPos(pr)
         if pp and dist > 25 then
-          r.CFrame = CFrame.new(pp + Vector3.new(0, 4, 0))
-          task.wait(0.25)
+          travelTo(pp + Vector3.new(0, 4, 0))
         end
         if type(_G.RB.log) == "function" then _G.RB.log("upgrade: " .. tostring(pr.ActionText)) end
         firePrompt(pr)
@@ -1030,7 +1003,7 @@ local function tpToModel(prefix)
     if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
       local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
       local r = hrp()
-      if part and r then r.CFrame = CFrame.new(part.Position + Vector3.new(0, 5, 0)); task.wait(0.35); return m end
+      if part and r then travelTo(part.Position + Vector3.new(0, 5, 0)); return m end
     end
   end
 end
@@ -1213,21 +1186,74 @@ _G.RB_T_traits_reroll = task.spawn(function()
     else
       waitSpawnTimer()
       local function inGame() return plr.Character ~= nil and not plr:GetAttribute("InMenu") end
-      if not clickBtn("ENTER") then clickBtn("PLAY") task.wait(1) clickBtn("ENTER") end
-      for _ = 1, 14 do if inGame() then break end task.wait(0.5) end
-      if not inGame() then
-        local nation = tonumber(plr:GetAttribute("Nation")) or 2
-        local gender = tostring(plr:GetAttribute("Gender") or "Boy")
-        pcall(function() Remotes:WaitForChild("Analytics"):FireServer("play") end)
-        task.wait(0.35)
-        pcall(function() Remotes:WaitForChild("PickNation"):FireServer(nation, "", gender) end)
-        for _ = 1, 14 do if inGame() then break end task.wait(0.5) end
-        if not inGame() then
-          pcall(function() Remotes:WaitForChild("Analytics"):FireServer("again") end)
-          task.wait(0.3)
-          pcall(function() Remotes:WaitForChild("PickNation"):FireServer(2, "", gender) end)
-          for _ = 1, 10 do if inGame() then break end task.wait(0.5) end
+      local function norm(s) return string.upper((string.gsub(tostring(s or ""), "%s+", ""))) end
+      local function menuGui()
+        local pg = plr:FindFirstChild("PlayerGui")
+        return pg and pg:FindFirstChild("MainMenu")
+      end
+      local function findBtn(txt)
+        local mm = menuGui(); if not mm then return nil end
+        local w = norm(txt)
+        for _, d in ipairs(mm:GetDescendants()) do
+          if d:IsA("TextButton") and d.Visible and norm(d.Text) == w then return d end
         end
+      end
+      local function findBtnContains(txt)
+        local mm = menuGui(); if not mm then return nil end
+        local w = norm(txt)
+        for _, d in ipairs(mm:GetDescendants()) do
+          if d:IsA("TextButton") and d.Visible and #norm(d.Text) > 0 and string.find(norm(d.Text), w, 1, true) then return d end
+        end
+      end
+      local function nationInfo()
+        local nation = tonumber(plr:GetAttribute("Nation"))
+        if not nation then return nil, nil end
+        local nf = game:GetService("ReplicatedStorage"):FindFirstChild("Nations") or workspace:FindFirstChild("Nations")
+        local n = nf and nf:FindFirstChild(tostring(nation))
+        return nation, n and tostring(n:GetAttribute("Name") or "") or nil
+      end
+      local function clickEl(el)
+        if not el then return false end
+        pcall(function() firesignal(el.Activated) end)
+        return true
+      end
+      local function tryEnterViaUI()
+        local nation, nname = nationInfo()
+        local eb = findBtn("ENTER")
+        if not eb then
+          local pb = findBtn("PLAY")
+          if pb then clickEl(pb) task.wait(0.9) end
+        end
+        if nname then
+          local seat = findBtn(nname) or findBtnContains(nname)
+          if seat then clickEl(seat) task.wait(0.4) end
+        end
+        eb = findBtn("ENTER") or findBtnContains("ENTER")
+        if eb then clickEl(eb) end
+        for _ = 1, 16 do if inGame() then break end task.wait(0.5) end
+        return inGame()
+      end
+      if not tryEnterViaUI() then
+        -- second attempt: reopen picker then select seat and ENTER
+        local pb = findBtn("PLAY")
+        if pb then clickEl(pb) task.wait(0.8) end
+        local nation, nname = nationInfo()
+        if nname then
+          local seat = findBtn(nname) or findBtnContains(nname)
+          if seat then clickEl(seat) task.wait(0.4) end
+        end
+        local eb = findBtn("ENTER") or findBtnContains("ENTER")
+        if eb then clickEl(eb) end
+        for _ = 1, 10 do if inGame() then break end task.wait(0.5) end
+      end
+      if not inGame() then
+        local nation, nname = nationInfo()
+        local gender = tostring(plr:GetAttribute("Gender") or "Boy")
+        if type(_G.RB.log) == "function" then _G.RB.log("reroll: UI enter failed, remote fallback nation=" .. tostring(nation) .. " name=" .. tostring(nname)) end
+        pcall(function() Remotes:WaitForChild("Analytics"):FireServer("play") end)
+        task.wait(0.3)
+        if nation then pcall(function() Remotes:WaitForChild("PickNation"):FireServer(nation, "", gender) end) end
+        for _ = 1, 10 do if inGame() then break end task.wait(0.5) end
       end
       task.wait(1)
     end
@@ -1316,6 +1342,41 @@ local function tierKey()
 end
 local function root() local c = plr.Character; return c and c:FindFirstChild("HumanoidRootPart") end
 local function hum() local c = plr.Character; return c and c:FindFirstChildOfClass("Humanoid") end
+local function travelToPos(dest)
+  local r = root()
+  if not r or not dest then return false end
+  local speed = tonumber(_G.RB_CFG_TRAVEL) or 220
+  local n = 0
+  while n < 4000 do
+    n = n + 1
+    local rr = root()
+    if not rr then return false end
+    local cur = rr.Position
+    local to = dest - cur
+    local d = to.Magnitude
+    if d < 2 then break end
+    local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.5), 8))
+    local dir = to / d
+    local newPos = cur + dir * stepLen
+    local flat = Vector3.new(dir.X, 0, dir.Z)
+    if flat.Magnitude > 0.01 then
+      local gy = nil
+      pcall(function()
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { plr.Character }
+        local hit = workspace:Raycast(newPos + Vector3.new(0, 30, 0), Vector3.new(0, -80, 0), params)
+        if hit then gy = hit.Position.Y + 3 end
+      end)
+      newPos = Vector3.new(newPos.X, gy or cur.Y, newPos.Z)
+      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
+    else
+      pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
+    end
+    task.wait()
+  end
+  return true
+end
 local function norm(s) return string.lower(string.gsub(tostring(s or ""), "%s+", "")) end
 local function nameFor(key) local d = defs[key]; return norm(d and d.name or key) end
 local function invCount(key)
@@ -1400,7 +1461,7 @@ local function tpTo(prefix)
     if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
       local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
       local r = root()
-      if part and r then r.CFrame = CFrame.new(part.Position + Vector3.new(0, 5, 0)); task.wait(0.35); return m end
+      if part and r then travelToPos(part.Position + Vector3.new(0, 5, 0)); return m end
     end
   end
 end
@@ -1410,7 +1471,7 @@ local function firePromptMatch(pat)
       local par = d.Parent
       local pp = par and (par:IsA("BasePart") and par.Position or (par.FindFirstChildWhichIsA and par:FindFirstChildWhichIsA(par, "BasePart") and par:FindFirstChildWhichIsA(par, "BasePart").Position))
       local r = root()
-      if pp and r then r.CFrame = CFrame.new(pp + Vector3.new(0, 4, 0)); task.wait(0.2) end
+      if pp and r then travelToPos(pp + Vector3.new(0, 4, 0)) end
       if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, d) else
         pcall(function() if d.InputHoldBegin then d:InputHoldBegin() end end)
         task.wait(math.clamp(tonumber(d.HoldDuration) or 0.05, 0.02, 0.4))
@@ -1430,8 +1491,7 @@ local function gatherRaw(name)
         local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
         local r = root()
         if part and r then
-          r.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))
-          task.wait(0.15)
+          travelToPos(part.Position + Vector3.new(0, 3, 0))
           pcall(function() Gather:FireServer("take", part) end)
           task.wait(0.25)
           return true
@@ -1450,15 +1510,27 @@ local function gatherRaw(name)
       end
     end
     if best and r then
-      r.CFrame = CFrame.new(best.node.cf.Position + Vector3.new(0, 4, 0))
-      task.wait(0.2)
+      travelToPos(best.node.cf.Position + best.node.cf.LookVector * 2.6 + Vector3.new(0, 3, 0))
+      task.wait(0.1)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
         local c0 = plr.Character
         if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
           pcall(function() Gather:FireServer("drop", true) end)
           task.wait(0.45)
         end
-        pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
+        local gg = _G
+        if type(getrenv) == "function" then local ok, env = pcall(getrenv); if ok and type(env) == "table" and type(env._G) == "table" then gg = env._G end end
+        local done = false
+        if type(gg.GatherHit) == "function" then
+          local pos = best.node.cf.Position
+          local dummy = Instance.new("Part")
+          dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
+          dummy.CFrame = CFrame.lookAt(pos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, pos + Vector3.new(0, 2, 0))
+          dummy.Parent = workspace
+          done = pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy)
+          dummy:Destroy()
+        end
+        if not done then pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end) end
       else
         firePromptMatch("pick berries")
         firePromptMatch("pick up")
@@ -1716,6 +1788,7 @@ local KIND_COLORS = {
   tree = Color3.fromRGB(255, 170, 60), rock = Color3.fromRGB(200, 200, 210),
   ore = Color3.fromRGB(110, 200, 255), crystal = Color3.fromRGB(255, 90, 255),
   fiber = Color3.fromRGB(160, 255, 120), food = Color3.fromRGB(255, 90, 90), crop = Color3.fromRGB(255, 230, 90),
+  bush = Color3.fromRGB(120, 255, 190),
 }
 local function nameColor(name)
   local h = 0
@@ -2016,8 +2089,8 @@ add(id="esp_range_players", type="slider", tab="ESP", label="ESP range: players 
 add(id="esp_range_nodes", type="slider", tab="ESP", label="ESP range: resource nodes only", min=50, max=2000, step=25, default=600,
     onChange=r"_G.RB_CFG_ESP_RANGE_N = _G.RB_LAST_VALUE")
 add(id="esp_node_kind", type="dropdown", tab="ESP", label="Node ESP kind",
-    description="Which node kinds the node ESP shows", default="tree",
-    options=["tree", "rock", "ore", "crystal", "fiber", "food", "crop", "All"],
+    description="Which node kinds the node ESP shows", default="All",
+    options=["All", "tree", "bush", "rock", "ore", "crystal", "fiber", "food", "crop"],
     onChange=r"_G.RB_CFG_ESP_NODE_KIND = _G.RB_LAST_VALUE")
 
 
