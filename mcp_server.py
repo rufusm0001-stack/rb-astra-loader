@@ -264,6 +264,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        print("[http]", self.command, self.path, flush=True)
         if self.path == "/status":
             self._json({"dump": os.path.exists(DUMP_FILE), "summary": _summary()})
         elif self.path == "/dump":
@@ -292,6 +293,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, 404)
 
     def do_POST(self):
+        print("[http]", self.command, self.path, flush=True)
         n = int(self.headers.get("Content-Length", 0) or 0)
         body = self.rfile.read(n) if n else b""
         try:

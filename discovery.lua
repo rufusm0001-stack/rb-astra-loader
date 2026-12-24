@@ -85,40 +85,56 @@ end
 
 -- -------------------------------------------------------------------- http
 local http_fn = nil
+local http_fn_name = nil
 do
+  local genv = (type(getgenv) == 'function' and getgenv()) or {}
   local candidates = {
-    (syn and syn.request), (http_request), (request),
-    (fluxus and fluxus.request), (krnl and krnl.request),
-    (http and http.request), (huge and huge.request),
+    { 'syn.request', syn and syn.request },
+    { 'http_request', http_request },
+    { 'request', request },
+    { 'fluxus.request', fluxus and fluxus.request },
+    { 'krnl.request', krnl and krnl.request },
+    { 'http.request', http and http.request },
+    { 'huge.request', huge and huge.request },
+    { 'getgenv().request', genv.request },
+    { 'getgenv().http_request', genv.http_request },
+    { 'http_request_async', http_request_async },
   }
-  for _, fn in ipairs(candidates) do
-    if type(fn) == 'function' then http_fn = fn break end
+  for _, c in ipairs(candidates) do
+    if type(c[2]) == 'function' then http_fn = c[2]; http_fn_name = c[1]; break end
   end
 end
 
 local function http_request(url, method, body)
-  if not http_fn then return nil, "no http function in this executor" end
-  local ok, res = pcall(http_fn, {
+  local req = {
     Url = url, Method = method or 'GET',
     Headers = { ['Content-Type'] = 'application/json' },
     Body = body,
-  })
-  if not ok then return nil, tostring(res) end
-  if type(res) == 'table' then
-    return res.Body or res.body or ''
+  }
+  if http_fn then
+    local ok, res = pcall(http_fn, req)
+    if ok then
+      if type(res) == 'table' then return res.Body or res.body or '' end
+      return type(res) == 'string' and res or ''
+    end
+    -- fall through to HttpService on failure
   end
-  return ''
+  local ok2, res2 = pcall(function()
+    local hs = game:GetService('HttpService')
+    return hs:RequestAsync(req)
+  end)
+  if ok2 and type(res2) == 'table' then
+    return res2.Body or ''
+  end
+  return nil, tostring(res2 or 'no http function in this executor')
 end
 
 local function post(path, payload)
   local url = CONFIG.base .. path
-  if http_fn then
-    local body, err = http_request(url, 'POST', encode(payload))
-    if body == nil then return false, err end
-    return true
-  end
+  local body, err = http_request(url, 'POST', encode(payload))
+  if body ~= nil then return true end
   if type(writefile) == 'function' then pcall(writefile, 'rb_last_payload.json', encode(payload)) end
-  return false, 'no http function in this executor'
+  return false, err or 'no http function in this executor'
 end
 
 -- ---------------------------------------------------------------- helpers
@@ -416,6 +432,7 @@ _G.RB_FLUSH = flush_events
 _G.RB_UI_DESTROY = _G.RB_UI_DESTROY
 
 install_spy()
+log("http backend: " .. tostring(http_fn_name or "HttpService:RequestAsync fallback"))
 dump()
 
 task.defer(function()
