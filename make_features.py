@@ -2943,7 +2943,7 @@ local function gatherRaw(name)
               end
             end
           end
-          if not anyAlive then break end
+          if did > 0 and not anyAlive then break end
           if (invCount(name) or 0) > invStart then break end
           task.wait()
         end
