@@ -60,41 +60,82 @@ local function gatherHitAt(cf, step)
   dummy:Destroy()
   return ok
 end
-local function travelTo(dest, speed)
-  local r = hrp()
-  if not r or not dest then return false end
-  speed = tonumber(speed) or tonumber(_G.RB_CFG_TRAVEL) or 220
-  local n = 0
-  while n < 4000 do
-    n = n + 1
-    local rr = hrp()
-    if not rr then return false end
-    local cur = rr.Position
-    local to = dest - cur
-    local d = to.Magnitude
-    if d < 2 then break end
-    local stepLen = math.min(d, math.max(speed * (1 / 60) * 1.2, 0.5))
-    if stepLen > 8 then stepLen = 8 end
-    local dir = to / d
-    local newPos = cur + dir * stepLen
-    local flat = Vector3.new(dir.X, 0, dir.Z)
-    if flat.Magnitude > 0.01 then
-      local gy = nil
-      pcall(function()
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = { plr.Character }
-        local hit = workspace:Raycast(Vector3.new(newPos.X, cur.Y + 5, newPos.Z), Vector3.new(0, -25, 0), params)
-        if hit then gy = hit.Position.Y + 3 end
-      end)
-      newPos = Vector3.new(newPos.X, gy or cur.Y, newPos.Z)
-      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
-    else
-      pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
+local function groundYAt(x, z, refY)
+  local function cast(excludeLife)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local ex = { plr.Character }
+    for _, nm in ipairs({ "Drops", "Buildings" }) do
+      local fn = workspace:FindFirstChild(nm)
+      if fn then ex[#ex + 1] = fn end
     end
-    task.wait()
+    if excludeLife then
+      local life = workspace:FindFirstChild("PlanetLife")
+      if life then ex[#ex + 1] = life end
+    end
+    params.FilterDescendantsInstances = ex
+    return workspace:Raycast(Vector3.new(x, refY + 80, z), Vector3.new(0, -160, 0), params)
   end
-  return true
+  local hit = cast(true)
+  if hit then return hit.Position.Y end
+  local params = RaycastParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = { plr.Character }
+  local h2 = workspace:Raycast(Vector3.new(x, refY + 6, z), Vector3.new(0, -20, 0), params)
+  if h2 then return h2.Position.Y end
+  return nil
+end
+local function travelTo(dest, speed)
+  local r0 = hrp()
+  if not r0 or not dest then return false end
+  speed = tonumber(speed) or tonumber(_G.RB_CFG_TRAVEL) or 220
+  for attempt = 1, 3 do
+    local rr0 = hrp()
+    if not rr0 then return false end
+    local destCur = dest
+    if attempt > 1 then
+      local side = (attempt == 2) and 8 or -8
+      destCur = dest + Vector3.new(side, 0, side * 0.6)
+    end
+    local n = 0
+    local ok = true
+    while n < 4000 do
+      n = n + 1
+      local rr = hrp()
+      if not rr then return false end
+      local cur = rr.Position
+      local to = destCur - cur
+      local d = to.Magnitude
+      if d < 2.2 then break end
+      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 7))
+      local dir = to / d
+      local newPos = cur + dir * stepLen
+      local flat = Vector3.new(dir.X, 0, dir.Z)
+      if flat.Magnitude > 0.01 then
+        local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+        local targetY = gy and (gy + 3) or cur.Y
+        local ny = cur.Y + (targetY - cur.Y) * 0.6
+        newPos = Vector3.new(newPos.X, ny, newPos.Z)
+        pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
+      else
+        pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
+      end
+      task.wait()
+      local after = hrp()
+      if after then
+        if (after.Position - newPos).Magnitude > 18 then
+          ok = false
+          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: rubberband detected - rerouting") end
+          break
+        end
+      end
+    end
+    local fin = hrp()
+    if ok and fin and (fin.Position - destCur).Magnitude < 14 then return true end
+    task.wait(0.3)
+  end
+  if type(_G.RB.log) == "function" then _G.RB.log("travel: failed to reach destination (ground route)") end
+  return false
 end
 local function overWin()
   local ui = _G.RB_UI
@@ -191,11 +232,16 @@ _G.RB_T_farm_gather = task.spawn(function()
           pcall(function() Gather:FireServer("drop", true) end)
           task.wait(0.45)
         end
-        local stand = pos + node.cf.LookVector * 2.6 + Vector3.new(0, 3, 0)
-        travelTo(stand)
-        pcall(function() hrp().CFrame = CFrame.lookAt(hrp().Position, pos) end)
-        task.wait(0.1)
         local kind = node.kind
+        local off = 2.6
+        if kind == "rock" or kind == "ore" then off = 6.0
+        elseif kind == "crystal" then off = 4.0 end
+        local stand = pos + node.cf.LookVector * off
+        stand = Vector3.new(stand.X, pos.Y + 3, stand.Z)
+        if not travelTo(stand) then travelTo(pos + Vector3.new(0, 3, 0)) end
+        local rr0 = hrp()
+        if rr0 then pcall(function() rr0.CFrame = CFrame.lookAt(rr0.Position, pos) end) end
+        task.wait(0.1)
         if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
           if not gatherHitAt(node.cf, 3) then
             pcall(function() Gather:FireServer("hit", node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
@@ -697,8 +743,7 @@ if not _G.RB_C_STATLOOP then
     local c = plr.Character
     local h = c and c:FindFirstChildOfClass("Humanoid")
     if h then
-      local sp = tonumber(_G.RB_CFG_SPEED)
-      if sp and sp > 0 then h.WalkSpeed = sp end
+      if h.WalkSpeed ~= 16 then h.WalkSpeed = 16 end
       local jp = tonumber(_G.RB_CFG_JUMP)
       if jp and jp > 0 then h.UseJumpPower = true; h.JumpPower = jp end
     end
@@ -764,14 +809,65 @@ add(id="travel_speed", type="slider", tab="PLAYER", label="CFrame travel speed (
     description="How fast the quick CFrame move runs for farming / gear / drops (no teleports)", min=50, max=800, step=10, default=220,
     onChange=r"_G.RB_CFG_TRAVEL = _G.RB_LAST_VALUE")
 
-add(id="player_jump", type="slider", tab="PLAYER", label="Jump power", description="Enforced every frame", min=50, max=500, step=5, default=50,
+add(id="player_jump", type="slider", tab="PLAYER", label="Jump power", description="Boosted jump (JumpPower + vertical velocity on jump)", min=50, max=500, step=5, default=50,
     onChange=r"""
-local v = _G.RB_LAST_VALUE
+local plr = game:GetService("Players").LocalPlayer
+local v = tonumber(_G.RB_LAST_VALUE) or 50
 _G.RB_CFG_JUMP = v
-""" + STAT_LOOP + r"""
+local RS = game:GetService("RunService")
+if not _G.RB_C_STATLOOP then
+  _G.RB_C_STATLOOP = RS.Heartbeat:Connect(function()
+    local cc = plr.Character
+    local hh0 = cc and cc:FindFirstChildOfClass("Humanoid")
+    if hh0 then
+      if hh0.WalkSpeed ~= 16 then hh0.WalkSpeed = 16 end
+      local jp0 = tonumber(_G.RB_CFG_JUMP)
+      if jp0 and jp0 > 0 then hh0.UseJumpPower = true; hh0.JumpPower = jp0 end
+    end
+  end)
+end
 local c = plr.Character
 local h = c and c:FindFirstChildOfClass("Humanoid")
 if h then h.UseJumpPower = true; h.JumpPower = v end
+local UIS = game:GetService("UserInputService")
+if _G.RB_C_jumpboost then pcall(function() _G.RB_C_jumpboost:Disconnect() end) end
+_G.RB_C_jumpboost = UIS.JumpRequest:Connect(function()
+  local ch = plr.Character
+  local hh = ch and ch:FindFirstChildOfClass("Humanoid")
+  local rr = ch and ch:FindFirstChild("HumanoidRootPart")
+  if not (hh and rr) then return end
+  if hh.Health <= 0 then return end
+  local jp = tonumber(_G.RB_CFG_JUMP) or 50
+  if jp <= 50 then
+    pcall(function() hh.Jump = true end)
+    return
+  end
+  local grounded = hh.FloorMaterial ~= Enum.Material.Air
+  if grounded then
+    hh.UseJumpPower = true; hh.JumpPower = jp
+    pcall(function() hh.Jump = true end)
+    task.defer(function()
+      local r2 = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+      if r2 then
+        local vel = r2.AssemblyLinearVelocity
+        r2.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(vel.Y, jp + 2), vel.Z)
+      end
+    end)
+  end
+end)
+""")
+
+add(id="player_reset_stats", type="button", tab="PLAYER", label="Reset speed & jump",
+    description="Walk speed 16, CFrame walk off, jump 50",
+    onClick=r"""
+local plr = game:GetService("Players").LocalPlayer
+_G.RB_CFG_SPEED = 16
+_G.RB_CFG_CFWALK = 16
+_G.RB_CFG_JUMP = 50
+if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end
+if _G.RB_C_jumpboost then pcall(function() _G.RB_C_jumpboost:Disconnect() end) _G.RB_C_jumpboost = nil end
+local h = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+if h then h.WalkSpeed = 16; h.UseJumpPower = true; h.JumpPower = 50 end
 """)
 
 add(id="player_antiafk", type="toggle", tab="PLAYER", label="Anti-AFK (tiny jiggle)", default=False,
@@ -1402,9 +1498,11 @@ add(id="traits_spin_delay", type="slider", tab="TRAITS", label="Spin spam delay 
 # ------------------------------------------------------------------ GEAR
 sect("GEAR", "Tier loadout")
 GEAR_TIER_OPTIONS = [
-    "Tier 1 (Stone Axe, Pickaxe, Spear, Wooden Armour)",
-    "Tier 2 (Copper/Iron Axe, Pickaxe, Sword, Spear, Armour)",
-    "Tier 3 (Crystal/Starmetal Axe, Pickaxe, Sword, Blade, Armour)",
+    "Tier 1 (Stone tools + Wooden armour)",
+    "Tier 2 (Copper/Iron tools, weapons, armour)",
+    "Tier 3 (Crystal tools + Smith Lv1)",
+    "Tier 4 (Starmetal tools/weapons/armour + Riftblade + Starfall Rig)",
+    "Tier 5 (Bounty: Shade Hood/Suit, Hushfang, Tracker Band, Bounty Tablet)",
 ]
 add(id="gear_tier", type="dropdown", tab="GEAR", label="Gear tier (items in brackets)",
     description="Pick the loadout tier to equip / farm",
@@ -1416,8 +1514,10 @@ add(id="gear_help", type="button", tab="GEAR", label="Tier item help (logs full 
 local lines = {
   "Tier 1: Stone Axe, Stone Pickaxe, Throwing Spear, Wooden Helmet, Wooden Chestplate (Stick/Stone/Rope)",
   "Tier 2: Copper/Iron Axe + Pickaxe, Iron Spear/Sword, Copper/Iron Helmet + Chestplate, Iron Chainmail (Ingots + Rope)",
-  "Tier 3: Crystal Axe/Pickaxe, Starmetal Axe/Pickaxe/Sword/Riftblade, Starmetal Helmet/Chestplate (IronIngot/SteelIngot + CrystalShard + PowerCell)",
-  "Stations: Tools -> Crafting Table, Weapons/Armour -> Blacksmith (stage 3 needs Lv 2 bench), ingots -> Forge Smelt + Anvil Hammer",
+  "Tier 3: Crystal Axe/Pickaxe (Crystal Shard + ingots)",
+  "Tier 4: Starmetal Axe/Pickaxe/Starforge Hammer/Sword/Riftblade/Helmet/Chestplate/Shoulder Rotaries + Starfall Rig (Smith Lv2)",
+  "Tier 5: Shade Hood/Suit, Hushfang, Tracker Band, Bounty Tablet, Starfall Rig (Bounty station)",
+  "Stations: Tools -> Crafting Table, Smith -> Blacksmith, Bounty -> Bounty station, ingots -> Forge Smelt + Anvil Hammer",
 }
 for _, ln in ipairs(lines) do
   if type(_G.RB.log) == "function" then _G.RB.log(ln) end
@@ -1435,9 +1535,11 @@ local defs = Items.def or Items
 local Gather = RS:WaitForChild("Remotes"):WaitForChild("Gather")
 local PN = require(RS.Shared:WaitForChild("PlanetNodes"))
 local TIERS = {
-  ["Tier 1"] = { "StoneAxe", "StonePickaxe", "WoodenHelmet", "WoodenChestplate" },
+  ["Tier 1"] = { "StoneAxe", "StonePickaxe", "ThrowingSpear", "WoodenHelmet", "WoodenChestplate" },
   ["Tier 2"] = { "CopperAxe", "CopperPickaxe", "IronAxe", "IronPickaxe", "IronSpear", "IronSword", "CopperHelmet", "CopperChestplate", "IronChainmail", "IronHelmet", "IronChestplate" },
-  ["Tier 3"] = { "CrystalAxe", "CrystalPickaxe", "SteelAxe", "SteelPickaxe", "SteelSword", "SteelBlade", "SteelHelmet", "SteelChestplate" },
+  ["Tier 3"] = { "CrystalAxe", "CrystalPickaxe" },
+  ["Tier 4"] = { "SteelAxe", "SteelPickaxe", "StarforgeHammer", "SteelSword", "SteelBlade", "SteelHelmet", "SteelChestplate", "SteelShoulderGuns", "StarfallRig" },
+  ["Tier 5"] = { "ShadeHood", "ShadeSuit", "Hushfang", "StarfallRig", "TrackerBand", "BountyTablet" },
 }
 local function tierKey()
   local s = tostring(_G.RB_CFG_GEAR_TIER or "Tier 1")
@@ -1446,40 +1548,82 @@ local function tierKey()
 end
 local function root() local c = plr.Character; return c and c:FindFirstChild("HumanoidRootPart") end
 local function hum() local c = plr.Character; return c and c:FindFirstChildOfClass("Humanoid") end
-local function travelToPos(dest)
-  local r = root()
-  if not r or not dest then return false end
-  local speed = tonumber(_G.RB_CFG_TRAVEL) or 220
-  local n = 0
-  while n < 4000 do
-    n = n + 1
-    local rr = root()
-    if not rr then return false end
-    local cur = rr.Position
-    local to = dest - cur
-    local d = to.Magnitude
-    if d < 2 then break end
-    local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.5), 8))
-    local dir = to / d
-    local newPos = cur + dir * stepLen
-    local flat = Vector3.new(dir.X, 0, dir.Z)
-    if flat.Magnitude > 0.01 then
-      local gy = nil
-      pcall(function()
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = { plr.Character }
-        local hit = workspace:Raycast(Vector3.new(newPos.X, cur.Y + 5, newPos.Z), Vector3.new(0, -25, 0), params)
-        if hit then gy = hit.Position.Y + 3 end
-      end)
-      newPos = Vector3.new(newPos.X, gy or cur.Y, newPos.Z)
-      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
-    else
-      pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
+local function groundYAt(x, z, refY)
+  local function cast(excludeLife)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local ex = { plr.Character }
+    for _, nm in ipairs({ "Drops", "Buildings" }) do
+      local fn = workspace:FindFirstChild(nm)
+      if fn then ex[#ex + 1] = fn end
     end
-    task.wait()
+    if excludeLife then
+      local life = workspace:FindFirstChild("PlanetLife")
+      if life then ex[#ex + 1] = life end
+    end
+    params.FilterDescendantsInstances = ex
+    return workspace:Raycast(Vector3.new(x, refY + 80, z), Vector3.new(0, -160, 0), params)
   end
-  return true
+  local hit = cast(true)
+  if hit then return hit.Position.Y end
+  local params = RaycastParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = { plr.Character }
+  local h2 = workspace:Raycast(Vector3.new(x, refY + 6, z), Vector3.new(0, -20, 0), params)
+  if h2 then return h2.Position.Y end
+  return nil
+end
+local function travelToPos(dest)
+  local r0 = root()
+  if not r0 or not dest then return false end
+  local speed = tonumber(_G.RB_CFG_TRAVEL) or 220
+  for attempt = 1, 3 do
+    local rr0 = root()
+    if not rr0 then return false end
+    local destCur = dest
+    if attempt > 1 then
+      local side = (attempt == 2) and 8 or -8
+      destCur = dest + Vector3.new(side, 0, side * 0.6)
+    end
+    local n = 0
+    local ok = true
+    while n < 4000 do
+      n = n + 1
+      local rr = root()
+      if not rr then return false end
+      local cur = rr.Position
+      local to = destCur - cur
+      local d = to.Magnitude
+      if d < 2.2 then break end
+      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 7))
+      local dir = to / d
+      local newPos = cur + dir * stepLen
+      local flat = Vector3.new(dir.X, 0, dir.Z)
+      if flat.Magnitude > 0.01 then
+        local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+        local targetY = gy and (gy + 3) or cur.Y
+        local ny = cur.Y + (targetY - cur.Y) * 0.6
+        newPos = Vector3.new(newPos.X, ny, newPos.Z)
+        pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + flat.Unit) end)
+      else
+        pcall(function() rr.CFrame = CFrame.new(newPos) * (rr.CFrame - cur) end)
+      end
+      task.wait()
+      local after = root()
+      if after then
+        if (after.Position - newPos).Magnitude > 18 then
+          ok = false
+          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("gear travel: rubberband detected - rerouting") end
+          break
+        end
+      end
+    end
+    local fin = root()
+    if ok and fin and (fin.Position - destCur).Magnitude < 14 then return true end
+    task.wait(0.3)
+  end
+  if type(_G.RB.log) == "function" then _G.RB.log("gear travel: failed to reach destination") end
+  return false
 end
 local function norm(s) return string.lower(string.gsub(tostring(s or ""), "%s+", "")) end
 local function nameFor(key) local d = defs[key]; return norm(d and d.name or key) end
@@ -1614,7 +1758,11 @@ local function gatherRaw(name)
       end
     end
     if best and r then
-      travelToPos(best.node.cf.Position + best.node.cf.LookVector * 2.6 + Vector3.new(0, 3, 0))
+      local off2 = 2.6
+      if kind == "rock" or kind == "ore" then off2 = 6.0
+      elseif kind == "crystal" then off2 = 4.0 end
+      local st2 = best.node.cf.Position + best.node.cf.LookVector * off2
+      travelToPos(Vector3.new(st2.X, best.node.cf.Position.Y + 3, st2.Z))
       task.wait(0.1)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
         local c0 = plr.Character
@@ -1678,7 +1826,9 @@ ensureItem = function(key, depth)
     end
     local station = (def.at == "Smith") and "blacksmith" or "craftingtable"
     if def.tab == "Tools" or def.at == nil then station = "craftingtable" end
-    local model = tpTo(station)
+    local model = nil
+    if def.at == "Bounty" then model = tpTo("bounty") end
+    if not model then model = tpTo(station) end
     local needLv = def.smith or def.stage
     if needLv then
       local lv = 0
@@ -1865,7 +2015,10 @@ if not p then
   return
 end
 local r = hrp()
-if not r then return end
+if not r then
+  if type(_G.RB.log) == "function" then _G.RB.log("planet: no character (be in game, not lobby)") end
+  return
+end
 local dir = p.spawn
 if typeof(dir) ~= "Vector3" then dir = Vector3.new(0, 1, 0) end
 if dir.Magnitude < 0.001 then dir = Vector3.new(0, 1, 0) end
@@ -1876,8 +2029,28 @@ params.FilterType = Enum.RaycastFilterType.Exclude
 params.FilterDescendantsInstances = { plr.Character }
 local hit = workspace:Raycast(target + dir * 200, -dir * 500, params)
 local finalPos = hit and (hit.Position + dir * 4) or target
-r.CFrame = CFrame.new(finalPos)
-if type(_G.RB.log) == "function" then _G.RB.log("planet: tp " .. sel .. " -> " .. tostring(finalPos)) end
+local function doTp()
+  local rr = hrp()
+  if rr then
+    pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+    pcall(function() rr.CFrame = CFrame.new(finalPos) end)
+  end
+end
+doTp()
+task.wait(0.25)
+local r2 = hrp()
+if r2 and (r2.Position - finalPos).Magnitude > 150 then
+  doTp()
+  task.wait(0.5)
+end
+local r3 = hrp()
+if type(_G.RB.log) == "function" then
+  if r3 and (r3.Position - finalPos).Magnitude > 300 then
+    _G.RB.log("planet: tp rubberbanded/blocked (server moved you back) " .. sel)
+  else
+    _G.RB.log("planet: tp " .. sel .. " -> " .. tostring(finalPos))
+  end
+end
 """)
 
 sect("TELEPORT", "Buildings")
