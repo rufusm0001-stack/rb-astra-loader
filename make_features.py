@@ -215,12 +215,16 @@ local function travelTo(dest, speed)
         local moved = (after.Position - lastPos).Magnitude
         lastPos = after.Position
         if moved < 0.03 then stuckN = stuckN + 1 else stuckN = 0 end
-        if stuckN >= 10 and liftN < 20 then
+        if stuckN >= 6 and liftN < 20 then
           stuckN = 0; liftN = liftN + 1
-          local hp = after.Position + dir * 3 + Vector3.new(0, 5, 0)
+          local hp = after.Position + dir * 4 + Vector3.new(0, 6, 0)
           pcall(function() after.CFrame = CFrame.lookAt(hp, hp + dir) end)
           pcall(function() after.AssemblyLinearVelocity = Vector3.zero end)
           task.wait(0.1)
+        elseif stuckN >= 6 then
+          ok = false
+          if type(_G.RB.log) == "function" then _G.RB.log("travel: stuck - rerouting") end
+          break
         end
       end
     end
@@ -246,7 +250,14 @@ local function travelTo(dest, speed)
         pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
         task.wait(0.12)
       end
+      local fin = hrp()
+      if fin and Vector3.new(fin.Position.X - dest.X, 0, fin.Position.Z - dest.Z).Magnitude > 6 then
+        local g1 = groundYAt(dest.X, dest.Z, fin.Position.Y) or (dest.Y and (dest.Y - 3)) or (fin.Position.Y - 3)
+        pcall(function() fin.CFrame = CFrame.new(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
+        pcall(function() fin.AssemblyLinearVelocity = Vector3.zero end)
+      end
       if type(_G.RB.log) == "function" then _G.RB.log("travel: direct hop (route blocked)") end
+      task.wait(0.08)
       return true
     end
   end
@@ -994,10 +1005,46 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
       if #n.children > 0 then flatten(n.children, depth + 1) end
     end
   end
+  -- required mining tool for crystal/starmetal parts
+  local needPick = 0
+  local seenScan = {}
+  local function scanCosts(key, depth)
+    if depth > 4 or seenScan[key] then return end
+    seenScan[key] = true
+    local d = defs[key]
+    if not d or type(d.cost) ~= "table" then return end
+    for _, c in ipairs(d.cost) do
+      local cm = tostring(c[1])
+      if cm == "CrystalShard" then needPick = math.max(needPick, 2)
+      elseif cm == "SteelOre" then needPick = math.max(needPick, 3) end
+      if defs[cm] and type(defs[cm].cost) == "table" then scanCosts(cm, depth + 1) end
+    end
+  end
+  for _, key in ipairs(TIERS[tier] or {}) do
+    if not ((counts[key] or 0) > 0 or hasTool(key)) then scanCosts(key, 0) end
+  end
+  local toolKey = nil
+  if needPick >= 3 then toolKey = "CrystalPickaxe"
+  elseif needPick == 2 then toolKey = "IronPickaxe" end
+  local toolHave, toolName = true, ""
+  if toolKey then
+    toolHave = (counts[toolKey] or 0) > 0 or hasTool(toolKey)
+    toolName = tostring(defs[toolKey] and defs[toolKey].name or toolKey)
+    if not toolHave then consume(toolKey, 1, 0) end
+  end
   flatten(roots, 0)
   local rows = flat
   lines[#lines + 1] = '<font color="#FFAA4A"><b>ITEMS</b></font>  <font color="#8C8C96">' .. haveCount .. '/' .. totalCount .. '</font>'
   for _, l in ipairs(itemLines) do lines[#lines + 1] = l end
+  if toolKey then
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = '<font color="#FFAA4A"><b>TOOL NEEDED</b></font>'
+    if toolHave then
+      lines[#lines + 1] = '<font color="#7DFF9B">●</font> <font color="#F2F2F5">' .. toolName .. ' (have)</font>'
+    else
+      lines[#lines + 1] = '<font color="#FF8A8A">○</font> <font color="#FFB3B3">' .. toolName .. ' (need for mining)</font>'
+    end
+  end
   lines[#lines + 1] = ""
   lines[#lines + 1] = '<font color="#FFAA4A"><b>MATERIALS LEFT</b></font>'
   if #rows == 0 then
@@ -2354,12 +2401,16 @@ local function travelToPos(dest)
         local moved = (after.Position - lastPos).Magnitude
         lastPos = after.Position
         if moved < 0.03 then stuckN = stuckN + 1 else stuckN = 0 end
-        if stuckN >= 10 and liftN < 20 then
+        if stuckN >= 6 and liftN < 20 then
           stuckN = 0; liftN = liftN + 1
-          local hp = after.Position + dir * 3 + Vector3.new(0, 5, 0)
+          local hp = after.Position + dir * 4 + Vector3.new(0, 6, 0)
           pcall(function() after.CFrame = CFrame.lookAt(hp, hp + dir) end)
           pcall(function() after.AssemblyLinearVelocity = Vector3.zero end)
           task.wait(0.1)
+        elseif stuckN >= 6 then
+          ok = false
+          if type(_G.RB.log) == "function" then _G.RB.log("travel: stuck - rerouting") end
+          break
         end
       end
     end
@@ -2385,7 +2436,14 @@ local function travelToPos(dest)
         pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
         task.wait(0.12)
       end
+      local fin = root()
+      if fin and Vector3.new(fin.Position.X - dest.X, 0, fin.Position.Z - dest.Z).Magnitude > 6 then
+        local g1 = groundYAt(dest.X, dest.Z, fin.Position.Y) or (dest.Y and (dest.Y - 3)) or (fin.Position.Y - 3)
+        pcall(function() fin.CFrame = CFrame.new(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
+        pcall(function() fin.AssemblyLinearVelocity = Vector3.zero end)
+      end
       if type(_G.RB.log) == "function" then _G.RB.log("gear travel: direct hop (route blocked)") end
+      task.wait(0.08)
       return true
     end
   end
@@ -2845,11 +2903,15 @@ local function forgeList()
             if at == "smelt" then smeltP = d2 elseif at == "hammer" then hammerP = d2 end
           end
         end
-        if smeltP or hammerP then list[#list + 1] = { model = m, d = d, smelt = smeltP, hammer = hammerP } end
+        local lit = m:GetAttribute("Lit") == true
+        if smeltP or hammerP then list[#list + 1] = { model = m, d = d, smelt = smeltP, hammer = hammerP, lit = lit } end
       end
     end
   end
-  table.sort(list, function(a, b) return a.d < b.d end)
+  table.sort(list, function(a, b)
+    if a.lit ~= b.lit then return a.lit end
+    return a.d < b.d
+  end)
   return list
 end
 local function standAtPrompt(d, back)
@@ -2902,6 +2964,8 @@ local function smeltIngot(oreKey, ingotKey)
     local ab = fo.model:GetAttribute("AnvilBy")
     if ab ~= nil and ab ~= plr.UserId then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: anvil busy at " .. fo.model.Name .. " - next forge") end
+    elseif fo.lit == false and fo.smelt then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: forge " .. fo.model.Name .. " is not lit - trying next") end
     else
       -- if we already have hot ore in bag, skip smelting and hammer it directly
       if (invCount(hotKey) or 0) <= 0 and fo.smelt then
