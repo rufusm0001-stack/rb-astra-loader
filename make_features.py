@@ -2808,10 +2808,9 @@ ensureItem = function(key, depth, wantQty)
         tries = tries + 1
         local haveNow = invCount(mat) or 0
         if haveNow >= qty then break end
-        local needNow = qty - haveNow
         local okG = false
-        if INGOT_ORE[mat] then okG = ensureItem(mat, depth + 1, needNow)
-        elseif defs[mat] and defs[mat].cost then okG = ensureItem(mat, depth + 1, needNow)
+        if INGOT_ORE[mat] then okG = ensureItem(mat, depth + 1, qty)
+        elseif defs[mat] and defs[mat].cost then okG = ensureItem(mat, depth + 1, qty)
         else okG = gatherRaw(mat) end
         task.wait(0.16)
         if not okG then break end
