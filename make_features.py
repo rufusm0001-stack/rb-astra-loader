@@ -94,6 +94,22 @@ local function groundYAt(x, z, refY)
   if h2 then return h2.Position.Y end
   return nil
 end
+local function walkMoveTo(dest)
+  local hh = hum()
+  local rr = hrp()
+  if not hh or not rr then return false end
+  local g1 = groundYAt(dest.X, dest.Z, rr.Position.Y) or (dest.Y and (dest.Y - 3)) or rr.Position.Y
+  local target = Vector3.new(dest.X, g1 + 3, dest.Z)
+  local t0 = os.clock()
+  while os.clock() - t0 < 12 do
+    local rr2 = hrp()
+    if not rr2 then return false end
+    if Vector3.new(rr2.Position.X - dest.X, 0, rr2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
+    pcall(function() hh:MoveTo(target) end)
+    task.wait(0.25)
+  end
+  return false
+end
 local function travelTo(dest, speed)
   local r0 = hrp()
   if not r0 or not dest then return false end
@@ -127,8 +143,8 @@ local function travelTo(dest, speed)
     local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
     local gy = groundYAt(np.X, np.Z, cur.Y)
     if gy and math.abs(gy - g0) > 3.0 then
-      if type(_G.RB.log) == "function" then _G.RB.log("travel: terrain too steep - stopping (safe)") end
-      return false
+      if type(_G.RB.log) == "function" then _G.RB.log("travel: terrain steep - walking (safe MoveTo)") end
+      return walkMoveTo(dest)
     end
     if gy then np = Vector3.new(np.X, cur.Y + (gy - g0), np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
     pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
@@ -140,8 +156,8 @@ local function travelTo(dest, speed)
       last = after.Position
       if moved < 0.02 then stuck = stuck + 1 else stuck = 0 end
       if stuck >= 25 then
-        if type(_G.RB.log) == "function" then _G.RB.log("travel: blocked - stopping (safe)") end
-        return false
+        if type(_G.RB.log) == "function" then _G.RB.log("travel: blocked - walking (safe MoveTo)") end
+        return walkMoveTo(dest)
       end
     end
   end
@@ -2159,6 +2175,22 @@ local function groundYAt(x, z, refY)
   if h2 then return h2.Position.Y end
   return nil
 end
+local function walkMoveToPos(dest)
+  local hh = hum()
+  local rr = root()
+  if not hh or not rr then return false end
+  local g1 = groundYAt(dest.X, dest.Z, rr.Position.Y) or (dest.Y and (dest.Y - 3)) or rr.Position.Y
+  local target = Vector3.new(dest.X, g1 + 3, dest.Z)
+  local t0 = os.clock()
+  while os.clock() - t0 < 12 do
+    local rr2 = root()
+    if not rr2 then return false end
+    if Vector3.new(rr2.Position.X - dest.X, 0, rr2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
+    pcall(function() hh:MoveTo(target) end)
+    task.wait(0.25)
+  end
+  return false
+end
 local function travelToPos(dest)
   local r0 = root()
   if not r0 or not dest then return false end
@@ -2192,8 +2224,8 @@ local function travelToPos(dest)
     local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
     local gy = groundYAt(np.X, np.Z, cur.Y)
     if gy and math.abs(gy - g0) > 3.0 then
-      if type(_G.RB.log) == "function" then _G.RB.log("gear travel: terrain too steep - stopping (safe)") end
-      return false
+      if type(_G.RB.log) == "function" then _G.RB.log("gear travel: terrain steep - walking (safe MoveTo)") end
+      return walkMoveToPos(dest)
     end
     if gy then np = Vector3.new(np.X, cur.Y + (gy - g0), np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
     pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
@@ -2205,8 +2237,8 @@ local function travelToPos(dest)
       last = after.Position
       if moved < 0.02 then stuck = stuck + 1 else stuck = 0 end
       if stuck >= 25 then
-        if type(_G.RB.log) == "function" then _G.RB.log("gear travel: blocked - stopping (safe)") end
-        return false
+        if type(_G.RB.log) == "function" then _G.RB.log("gear travel: blocked - walking (safe MoveTo)") end
+        return walkMoveToPos(dest)
       end
     end
   end
@@ -2708,6 +2740,8 @@ local function standAtPrompt(d, back)
   local st = pp - flat * (back or 4)
   local dH = Vector3.new(st.X - r.Position.X, 0, st.Z - r.Position.Z).Magnitude
   if dH > 3 then travelToPos(Vector3.new(st.X, pp.Y + 3, st.Z)) end
+  local r2 = root()
+  if r2 and (r2.Position - pp).Magnitude > 16 then return false end
   return true
 end
 local function stationModel(prefix)
@@ -2821,14 +2855,21 @@ local function lightForge(fo)
     if type(_G.RB.log) == "function" then _G.RB.log("gear: need a Log to light " .. fo.model.Name .. " (no Log drop nearby)") end
     return false
   end
-  standAtPrompt(feedP, 2.5)
-  task.wait(0.2)
-  for _ = 1, 8 do if feedP.Enabled then break end task.wait(0.15) end
-  if not feedP.Enabled then task.wait(0.35) end
+  local okStand = standAtPrompt(feedP, 2.5)
+  task.wait(0.25)
+  for _ = 1, 10 do if feedP.Enabled then break end task.wait(0.15) end
+  if not okStand or not feedP.Enabled then
+    if type(_G.RB.log) == "function" then _G.RB.log("gear: cannot feed " .. fo.model.Name .. " (near=" .. tostring(okStand) .. " enabled=" .. tostring(feedP.Enabled) .. ")") end
+    return false
+  end
   firePromptRaw(feedP)
-  if type(_G.RB.log) == "function" then _G.RB.log("gear: fed Log to " .. fo.model.Name) end
-  task.wait(0.8)
-  return fo.model:GetAttribute("Lit") == true
+  for _ = 1, 12 do
+    task.wait(0.2)
+    if fo.model:GetAttribute("Lit") == true then break end
+  end
+  local litOk = fo.model:GetAttribute("Lit") == true
+  if type(_G.RB.log) == "function" then _G.RB.log("gear: fed Log to " .. fo.model.Name .. " -> Lit=" .. tostring(litOk)) end
+  return litOk
 end
 local function smeltIngot(oreKey, ingotKey)
   local hotKey = HOT_FOR[oreKey] or (ingotKey == "IronIngot" and "HotIronOre") or (ingotKey == "CopperIngot" and "HotCopperOre") or "HotSteel"
