@@ -104,171 +104,47 @@ local function travelTo(dest, speed)
       return false
     end
   end
-  do
-    local rz = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z)
-    if rz.Magnitude <= 25 then
-      local g0 = groundYAt(r0.Position.X, r0.Position.Z, r0.Position.Y) or (r0.Position.Y - 3)
-      local g1 = groundYAt(dest.X, dest.Z, r0.Position.Y) or dest.Y or g0
-      local np = Vector3.new(dest.X, r0.Position.Y + (g1 - g0), dest.Z)
-      local dir = rz.Magnitude > 0.05 and rz.Unit or Vector3.new(0, 0, -1)
-      pcall(function() r0.CFrame = CFrame.lookAt(np, np + dir) end)
-      pcall(function() r0.AssemblyLinearVelocity = Vector3.zero end)
-      task.wait(0.06)
-      return true
+  local speed = 45
+  local last = r0.Position
+  local stuck = 0
+  local tPrev = os.clock() - 0.016
+  for n = 1, 4000 do
+    local rr = hrp()
+    if not rr then return false end
+    local cur = rr.Position
+    local to = dest - cur
+    local flat = Vector3.new(to.X, 0, to.Z)
+    local d = flat.Magnitude
+    if d < 1.8 then return true end
+    local tNow = os.clock()
+    local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
+    tPrev = tNow
+    local sp = speed
+    if d < 12 then sp = 28 end
+    local stepLen = math.min(d, sp * dtStep)
+    local dir = flat / d
+    local np = cur + dir * stepLen
+    local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
+    local gy = groundYAt(np.X, np.Z, cur.Y)
+    if gy and math.abs(gy - g0) > 3.0 then
+      if type(_G.RB.log) == "function" then _G.RB.log("travel: terrain too steep - stopping (safe)") end
+      return false
+    end
+    if gy then np = Vector3.new(np.X, cur.Y + (gy - g0), np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
+    pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
+    pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+    task.wait()
+    local after = hrp()
+    if after then
+      local moved = (after.Position - last).Magnitude
+      last = after.Position
+      if moved < 0.02 then stuck = stuck + 1 else stuck = 0 end
+      if stuck >= 25 then
+        if type(_G.RB.log) == "function" then _G.RB.log("travel: blocked - stopping (safe)") end
+        return false
+      end
     end
   end
-  speed = tonumber(speed) or 140
-  for attempt = 1, 3 do
-    local rr0 = hrp()
-    if not rr0 then return false end
-    local destCur = dest
-    if attempt > 1 then
-      local side = (attempt == 2) and 10 or -10
-      destCur = dest + Vector3.new(side, 0, side * 0.6)
-      do
-        local rrL = hrp() or root()
-        if rrL then
-          pcall(function() rrL.CFrame = rrL.CFrame + Vector3.new(0, 6, 0) end)
-          pcall(function() rrL.AssemblyLinearVelocity = Vector3.zero end)
-          task.wait(0.08)
-        end
-      end
-    end
-    local n = 0
-    local ok = true
-    local hops = 0
-    local stuckN, liftN = 0, 0
-    local lastPos = (hrp() and hrp().Position) or Vector3.zero
-    local tPrev = os.clock() - 0.016
-    while n < 4000 do
-      n = n + 1
-      local rr = hrp()
-      if not rr then return false end
-      local cur = rr.Position
-      local to = destCur - cur
-      local flatTo = Vector3.new(to.X, 0, to.Z)
-      local d = flatTo.Magnitude
-      if d < 2.0 then break end
-      local tNow = os.clock()
-      local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
-      tPrev = tNow
-      local sp = speed
-      if d < 30 then sp = 90 end
-      if d < 8 then sp = 45 end
-      local stepLen = math.min(d, math.min(math.max(sp * dtStep * 1.1, 0.5), 7))
-      local dir = flatTo / d
-      local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
-      local function probe(stepL)
-        local np = cur + dir * stepL
-        return np, groundYAt(np.X, np.Z, cur.Y)
-      end
-      local newPos, gy = probe(stepLen)
-      if gy then
-        local dg = gy - g0
-        local maxUp = 20 * dtStep
-        local maxDown = 30 * dtStep
-        if (dg > maxUp or -dg > maxDown) and math.abs(dg) > 6 then
-          local ratio = 1
-          if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
-          if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
-          local s2 = stepLen * ratio
-          if s2 < 0.05 then
-            if hops < 8 then
-              hops = hops + 1
-              local hopY = math.min(math.max(dg, 2), 8)
-              local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
-              pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
-              pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-              task.wait(0.1)
-            else
-              ok = false
-              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-              break
-            end
-          end
-          newPos, gy = probe(s2)
-          if gy then
-            dg = gy - g0
-            if dg > maxUp * 1.4 or -dg > maxDown * 1.4 then
-              if hops < 8 then
-                hops = hops + 1
-                local hopY = math.min(math.max(dg, 2), 8)
-                local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
-                pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
-                pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-                task.wait(0.1)
-              else
-                ok = false
-                if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-                break
-              end
-            end
-          end
-        end
-        if gy then newPos = Vector3.new(newPos.X, cur.Y + dg, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
-      else
-        newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
-      end
-      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
-      pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-      task.wait()
-      local after = hrp()
-      if after then
-        if (after.Position - newPos).Magnitude > 18 then
-          ok = false
-          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: rubberband detected - rerouting") end
-          break
-        end
-        local moved = (after.Position - lastPos).Magnitude
-        lastPos = after.Position
-        if moved < 0.03 then stuckN = stuckN + 1 else stuckN = 0 end
-        if stuckN >= 6 and liftN < 20 then
-          stuckN = 0; liftN = liftN + 1
-          local hp = after.Position + dir * 4 + Vector3.new(0, 6, 0)
-          pcall(function() after.CFrame = CFrame.lookAt(hp, hp + dir) end)
-          pcall(function() after.AssemblyLinearVelocity = Vector3.zero end)
-          task.wait(0.1)
-        elseif stuckN >= 6 then
-          ok = false
-          if type(_G.RB.log) == "function" then _G.RB.log("travel: stuck - rerouting") end
-          break
-        end
-      end
-    end
-    local fin = hrp()
-    if ok and fin and Vector3.new(fin.Position.X - destCur.X, 0, fin.Position.Z - destCur.Z).Magnitude < 12 then return true end
-    task.wait(0.3)
-  end
-  do
-    local rf = hrp()
-    if rf and dest then
-      local startP = rf.Position
-      local flatV = Vector3.new(dest.X - startP.X, 0, dest.Z - startP.Z)
-      local steps = math.max(1, math.ceil(flatV.Magnitude / 20))
-      local dirU = flatV.Magnitude > 0.05 and flatV.Unit or Vector3.new(0, 0, -1)
-      for si = 1, steps do
-        local rr = hrp(); if not rr then break end
-        local t = si / steps
-        local cx, cz = startP.X + flatV.X * t, startP.Z + flatV.Z * t
-        local g0 = groundYAt(rr.Position.X, rr.Position.Z, rr.Position.Y) or (rr.Position.Y - 3)
-        local g1 = groundYAt(cx, cz, rr.Position.Y) or g0
-        local np = Vector3.new(cx, rr.Position.Y + (g1 - g0), cz)
-        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dirU) end)
-        pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-        task.wait(0.12)
-      end
-      local fin = hrp()
-      if fin and Vector3.new(fin.Position.X - dest.X, 0, fin.Position.Z - dest.Z).Magnitude > 6 then
-        local g1 = groundYAt(dest.X, dest.Z, fin.Position.Y) or (dest.Y and (dest.Y - 3)) or (fin.Position.Y - 3)
-        pcall(function() fin.CFrame = CFrame.new(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
-        pcall(function() fin.AssemblyLinearVelocity = Vector3.zero end)
-      end
-      if type(_G.RB.log) == "function" then _G.RB.log("travel: direct hop (route blocked)") end
-      task.wait(0.08)
-      return true
-    end
-  end
-  if type(_G.RB.log) == "function" then _G.RB.log("travel: failed to reach destination (ground route)") end
   return false
 end
 local function overWin()
@@ -2293,171 +2169,47 @@ local function travelToPos(dest)
       return false
     end
   end
-  do
-    local rz = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z)
-    if rz.Magnitude <= 25 then
-      local g0 = groundYAt(r0.Position.X, r0.Position.Z, r0.Position.Y) or (r0.Position.Y - 3)
-      local g1 = groundYAt(dest.X, dest.Z, r0.Position.Y) or dest.Y or g0
-      local np = Vector3.new(dest.X, r0.Position.Y + (g1 - g0), dest.Z)
-      local dir = rz.Magnitude > 0.05 and rz.Unit or Vector3.new(0, 0, -1)
-      pcall(function() r0.CFrame = CFrame.lookAt(np, np + dir) end)
-      pcall(function() r0.AssemblyLinearVelocity = Vector3.zero end)
-      task.wait(0.06)
-      return true
+  local speed = 45
+  local last = r0.Position
+  local stuck = 0
+  local tPrev = os.clock() - 0.016
+  for n = 1, 4000 do
+    local rr = root()
+    if not rr then return false end
+    local cur = rr.Position
+    local to = dest - cur
+    local flat = Vector3.new(to.X, 0, to.Z)
+    local d = flat.Magnitude
+    if d < 1.8 then return true end
+    local tNow = os.clock()
+    local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
+    tPrev = tNow
+    local sp = speed
+    if d < 12 then sp = 28 end
+    local stepLen = math.min(d, sp * dtStep)
+    local dir = flat / d
+    local np = cur + dir * stepLen
+    local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
+    local gy = groundYAt(np.X, np.Z, cur.Y)
+    if gy and math.abs(gy - g0) > 3.0 then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear travel: terrain too steep - stopping (safe)") end
+      return false
+    end
+    if gy then np = Vector3.new(np.X, cur.Y + (gy - g0), np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
+    pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
+    pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+    task.wait()
+    local after = root()
+    if after then
+      local moved = (after.Position - last).Magnitude
+      last = after.Position
+      if moved < 0.02 then stuck = stuck + 1 else stuck = 0 end
+      if stuck >= 25 then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear travel: blocked - stopping (safe)") end
+        return false
+      end
     end
   end
-  local speed = 140
-  for attempt = 1, 3 do
-    local rr0 = root()
-    if not rr0 then return false end
-    local destCur = dest
-    if attempt > 1 then
-      local side = (attempt == 2) and 10 or -10
-      destCur = dest + Vector3.new(side, 0, side * 0.6)
-      do
-        local rrL = root()
-        if rrL then
-          pcall(function() rrL.CFrame = rrL.CFrame + Vector3.new(0, 6, 0) end)
-          pcall(function() rrL.AssemblyLinearVelocity = Vector3.zero end)
-          task.wait(0.08)
-        end
-      end
-    end
-    local n = 0
-    local ok = true
-    local hops = 0
-    local stuckN, liftN = 0, 0
-    local lastPos = (root() and root().Position) or Vector3.zero
-    local tPrev = os.clock() - 0.016
-    while n < 4000 do
-      n = n + 1
-      local rr = root()
-      if not rr then return false end
-      local cur = rr.Position
-      local to = destCur - cur
-      local flatTo = Vector3.new(to.X, 0, to.Z)
-      local d = flatTo.Magnitude
-      if d < 2.0 then break end
-      local tNow = os.clock()
-      local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
-      tPrev = tNow
-      local sp = speed
-      if d < 30 then sp = 90 end
-      if d < 8 then sp = 45 end
-      local stepLen = math.min(d, math.min(math.max(sp * dtStep * 1.1, 0.5), 7))
-      local dir = flatTo / d
-      local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
-      local function probe(stepL)
-        local np = cur + dir * stepL
-        return np, groundYAt(np.X, np.Z, cur.Y)
-      end
-      local newPos, gy = probe(stepLen)
-      if gy then
-        local dg = gy - g0
-        local maxUp = 20 * dtStep
-        local maxDown = 30 * dtStep
-        if (dg > maxUp or -dg > maxDown) and math.abs(dg) > 6 then
-          local ratio = 1
-          if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
-          if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
-          local s2 = stepLen * ratio
-          if s2 < 0.05 then
-            if hops < 8 then
-              hops = hops + 1
-              local hopY = math.min(math.max(dg, 2), 8)
-              local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
-              pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
-              pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-              task.wait(0.1)
-            else
-              ok = false
-              if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-              break
-            end
-          end
-          newPos, gy = probe(s2)
-          if gy then
-            dg = gy - g0
-            if dg > maxUp * 1.4 or -dg > maxDown * 1.4 then
-              if hops < 8 then
-                hops = hops + 1
-                local hopY = math.min(math.max(dg, 2), 8)
-                local hp = Vector3.new(cur.X + dir.X * 2.5, cur.Y + hopY, cur.Z + dir.Z * 2.5)
-                pcall(function() rr.CFrame = CFrame.lookAt(hp, hp + dir) end)
-                pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-                task.wait(0.1)
-              else
-                ok = false
-                if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
-                break
-              end
-            end
-          end
-        end
-        if gy then newPos = Vector3.new(newPos.X, cur.Y + dg, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
-      else
-        newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
-      end
-      pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
-      pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-      task.wait()
-      local after = root()
-      if after then
-        if (after.Position - newPos).Magnitude > 18 then
-          ok = false
-          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("gear travel: rubberband detected - rerouting") end
-          break
-        end
-        local moved = (after.Position - lastPos).Magnitude
-        lastPos = after.Position
-        if moved < 0.03 then stuckN = stuckN + 1 else stuckN = 0 end
-        if stuckN >= 6 and liftN < 20 then
-          stuckN = 0; liftN = liftN + 1
-          local hp = after.Position + dir * 4 + Vector3.new(0, 6, 0)
-          pcall(function() after.CFrame = CFrame.lookAt(hp, hp + dir) end)
-          pcall(function() after.AssemblyLinearVelocity = Vector3.zero end)
-          task.wait(0.1)
-        elseif stuckN >= 6 then
-          ok = false
-          if type(_G.RB.log) == "function" then _G.RB.log("travel: stuck - rerouting") end
-          break
-        end
-      end
-    end
-    local fin = root()
-    if ok and fin and Vector3.new(fin.Position.X - destCur.X, 0, fin.Position.Z - destCur.Z).Magnitude < 12 then return true end
-    task.wait(0.3)
-  end
-  do
-    local rf = root()
-    if rf and dest then
-      local startP = rf.Position
-      local flatV = Vector3.new(dest.X - startP.X, 0, dest.Z - startP.Z)
-      local steps = math.max(1, math.ceil(flatV.Magnitude / 20))
-      local dirU = flatV.Magnitude > 0.05 and flatV.Unit or Vector3.new(0, 0, -1)
-      for si = 1, steps do
-        local rr = root(); if not rr then break end
-        local t = si / steps
-        local cx, cz = startP.X + flatV.X * t, startP.Z + flatV.Z * t
-        local g0 = groundYAt(rr.Position.X, rr.Position.Z, rr.Position.Y) or (rr.Position.Y - 3)
-        local g1 = groundYAt(cx, cz, rr.Position.Y) or g0
-        local np = Vector3.new(cx, rr.Position.Y + (g1 - g0), cz)
-        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dirU) end)
-        pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-        task.wait(0.12)
-      end
-      local fin = root()
-      if fin and Vector3.new(fin.Position.X - dest.X, 0, fin.Position.Z - dest.Z).Magnitude > 6 then
-        local g1 = groundYAt(dest.X, dest.Z, fin.Position.Y) or (dest.Y and (dest.Y - 3)) or (fin.Position.Y - 3)
-        pcall(function() fin.CFrame = CFrame.new(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
-        pcall(function() fin.AssemblyLinearVelocity = Vector3.zero end)
-      end
-      if type(_G.RB.log) == "function" then _G.RB.log("gear travel: direct hop (route blocked)") end
-      task.wait(0.08)
-      return true
-    end
-  end
-  if type(_G.RB.log) == "function" then _G.RB.log("gear travel: failed to reach destination") end
   return false
 end
 local function norm(s) return string.lower(string.gsub(tostring(s or ""), "%s+", "")) end
