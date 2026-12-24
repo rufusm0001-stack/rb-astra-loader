@@ -125,10 +125,15 @@ do
   local list = _G.RB_FEATURES
   if type(list) == "table" then
     for _, f in ipairs(list) do
-      if type(f) == "table" and type(f.onChange) == "string" and f.onChange ~= "" and f.default ~= nil then
+      if type(f) == "table" then
         local tp = tostring(f.type or "toggle")
-        if tp == "dropdown" or tp == "slider" or tp == "range" or tp == "pill" or tp == "keybind" then
-          pcall(runAction, f.onChange, f.default)
+        if type(f.onChange) == "string" and f.onChange ~= "" and f.default ~= nil then
+          if tp == "dropdown" or tp == "slider" or tp == "range" or tp == "pill" or tp == "keybind" then
+            pcall(runAction, f.onChange, f.default)
+          end
+        end
+        if tp == "toggle" and f.default == true and type(f.onEnable) == "string" and f.onEnable ~= "" then
+          pcall(runAction, f.onEnable, true)
         end
       end
     end

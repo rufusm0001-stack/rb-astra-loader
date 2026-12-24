@@ -88,7 +88,7 @@ end
 local function travelTo(dest, speed)
   local r0 = hrp()
   if not r0 or not dest then return false end
-  speed = tonumber(speed) or tonumber(_G.RB_CFG_TRAVEL) or 220
+  speed = tonumber(speed) or 300
   for attempt = 1, 3 do
     local rr0 = hrp()
     if not rr0 then return false end
@@ -112,7 +112,10 @@ local function travelTo(dest, speed)
       local tNow = os.clock()
       local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
       tPrev = tNow
-      local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
+      local sp = speed
+      if d < 30 then sp = 140 end
+      if d < 8 then sp = 70 end
+      local stepLen = math.min(d, math.min(math.max(sp * dtStep * 1.1, 0.5), 7))
       local dir = flatTo / d
       local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
       local function probe(stepL)
@@ -695,9 +698,8 @@ end)
     onDisable=r"if _G.RB_T_auto_food then pcall(task.cancel, _G.RB_T_auto_food) _G.RB_T_auto_food = nil end")
 
 sect("FARM", "Overlay")
-add(id="farm_checklist", type="toggle", tab="FARM", label="Farm checklist overlay (top-left)",
-    description="Little panel while auto gather / gear auto is on: checked items of the selected gear tier + materials still needed; auto-updates with tier and inventory",
-    default=True,
+add(id="farm_checklist", type="toggle", tab="FARM", label="Farm checklist overlay",
+    description="Own toggle: top-left card with selected gear tier items + materials still needed; auto-updates with tier, inventory and which farm mode is running", default=True,
     onEnable=COMMON + r"""
 local Items = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Items"))
 local defs = Items.def or Items
@@ -720,17 +722,31 @@ gui.IgnoreGuiInset = false
 gui.Parent = parent
 _G.RB_FARMCHK = gui
 local frame = Instance.new("Frame")
-frame.Position = UDim2.fromOffset(12, 58); frame.Size = UDim2.fromOffset(268, 250)
-frame.BackgroundColor3 = Color3.fromRGB(16, 16, 20); frame.BackgroundTransparency = 0.2
+frame.Position = UDim2.fromOffset(12, 58); frame.Size = UDim2.fromOffset(306, 260)
+frame.BackgroundColor3 = Color3.fromRGB(13, 13, 17); frame.BackgroundTransparency = 0.08
 frame.BorderSizePixel = 0; frame.Active = false; frame.Visible = false; frame.Parent = gui
-local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 6); cr.Parent = frame
-local stroke = Instance.new("UIStroke"); stroke.Color = Color3.fromRGB(255, 145, 60); stroke.Thickness = 1.2; stroke.Transparency = 0.35; stroke.Parent = frame
-local title = Instance.new("TextLabel"); title.BackgroundTransparency = 1; title.Position = UDim2.fromOffset(10, 6); title.Size = UDim2.new(1, -20, 0, 20)
-title.Text = "AUTO FARM  checklist"; title.Font = Enum.Font.GothamBold; title.TextSize = 13; title.TextColor3 = Color3.fromRGB(255, 170, 70)
+local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 8); cr.Parent = frame
+local stroke = Instance.new("UIStroke"); stroke.Color = Color3.fromRGB(255, 145, 60); stroke.Thickness = 1.4; stroke.Transparency = 0.3; stroke.Parent = frame
+local accent = Instance.new("Frame"); accent.Position = UDim2.fromOffset(0, 10); accent.Size = UDim2.fromOffset(3, 26)
+accent.BackgroundColor3 = Color3.fromRGB(255, 145, 60); accent.BorderSizePixel = 0; accent.Parent = frame
+local cr2 = Instance.new("UICorner"); cr2.CornerRadius = UDim.new(0, 2); cr2.Parent = accent
+local title = Instance.new("TextLabel"); title.BackgroundTransparency = 1; title.Position = UDim2.fromOffset(14, 7); title.Size = UDim2.new(0.6, -14, 0, 18)
+title.Text = "AUTO FARM"; title.Font = Enum.Font.GothamBold; title.TextSize = 14; title.TextColor3 = Color3.fromRGB(255, 170, 75)
 title.TextXAlignment = Enum.TextXAlignment.Left; title.Parent = frame
-local body = Instance.new("TextLabel"); body.BackgroundTransparency = 1; body.Position = UDim2.fromOffset(10, 28); body.Size = UDim2.new(1, -20, 1, -34)
-body.Text = ""; body.Font = Enum.Font.GothamMedium; body.TextSize = 12; body.TextColor3 = Color3.fromRGB(245, 245, 245)
+local tierLabel = Instance.new("TextLabel"); tierLabel.BackgroundTransparency = 1; tierLabel.Position = UDim2.fromOffset(0, 8); tierLabel.Size = UDim2.new(0.4, -12, 0, 16)
+tierLabel.Text = "TIER 1"; tierLabel.Font = Enum.Font.GothamBold; tierLabel.TextSize = 12; tierLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+tierLabel.TextXAlignment = Enum.TextXAlignment.Right; tierLabel.Parent = frame
+local sub = Instance.new("TextLabel"); sub.BackgroundTransparency = 1; sub.Position = UDim2.fromOffset(14, 24); sub.Size = UDim2.new(1, -28, 0, 14)
+sub.Text = "checklist"; sub.Font = Enum.Font.GothamMedium; sub.TextSize = 10; sub.TextColor3 = Color3.fromRGB(140, 140, 150)
+sub.TextXAlignment = Enum.TextXAlignment.Left; sub.Parent = frame
+local div = Instance.new("Frame"); div.Position = UDim2.fromOffset(12, 42); div.Size = UDim2.new(1, -24, 0, 1)
+div.BackgroundColor3 = Color3.fromRGB(255, 145, 60); div.BackgroundTransparency = 0.65; div.BorderSizePixel = 0; div.Parent = frame
+local body = Instance.new("TextLabel"); body.BackgroundTransparency = 1; body.RichText = true; body.Position = UDim2.fromOffset(14, 48); body.Size = UDim2.new(1, -26, 1, -66)
+body.Text = ""; body.Font = Enum.Font.GothamMedium; body.TextSize = 13; body.TextColor3 = Color3.fromRGB(238, 238, 242)
 body.TextXAlignment = Enum.TextXAlignment.Left; body.TextYAlignment = Enum.TextYAlignment.Top; body.Parent = frame
+local footer = Instance.new("TextLabel"); footer.BackgroundTransparency = 1; footer.Position = UDim2.new(0, 14, 1, -18); footer.Size = UDim2.new(1, -28, 0, 14)
+footer.Text = ""; footer.RichText = true; footer.Font = Enum.Font.GothamMedium; footer.TextSize = 10; footer.TextColor3 = Color3.fromRGB(140, 140, 150)
+footer.TextXAlignment = Enum.TextXAlignment.Left; footer.Parent = frame
 local function hasTool(key)
   local nm = string.lower(string.gsub(tostring(defs[key] and defs[key].name or key), " ", ""))
   for _, cont in ipairs({ plr.Character, plr:FindFirstChild("Backpack") }) do
@@ -748,7 +764,7 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
   if not vis then return end
   local now = os.clock()
   if _G.RB_CHK_NEXT and now < _G.RB_CHK_NEXT then return end
-  _G.RB_CHK_NEXT = now + 0.45
+  _G.RB_CHK_NEXT = now + 0.4
   local counts = {}
   if type(_G.RB_INV) == "table" then
     for _, e in ipairs(_G.RB_INV) do
@@ -769,31 +785,48 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
       need[mat] = (need[mat] or 0) + qty
     end
   end
-  lines[#lines + 1] = "TIER: " .. tier
+  local haveCount, totalCount = 0, 0
+  local itemLines = {}
   for _, key in ipairs(TIERS[tier] or {}) do
+    totalCount = totalCount + 1
     local have = (counts[key] or 0) > 0 or hasTool(key)
-    lines[#lines + 1] = (have and "[x] " or "[ ] ") .. tostring(defs[key] and defs[key].name or key)
-    if not have and defs[key] and type(defs[key].cost) == "table" then
-      for _, c in ipairs(defs[key].cost) do addMat(tostring(c[1]), tonumber(c[2]) or 1, 0) end
+    if have then haveCount = haveCount + 1 end
+    local name = tostring(defs[key] and defs[key].name or key)
+    if have then
+      itemLines[#itemLines + 1] = '<font color="#7DFF9B">●</font> <font color="#F2F2F5">' .. name .. '</font>'
+    else
+      itemLines[#itemLines + 1] = '<font color="#6E6E78">○</font> <font color="#B9B9C2">' .. name .. '</font>'
+      if defs[key] and type(defs[key].cost) == "table" then
+        for _, c in ipairs(defs[key].cost) do addMat(tostring(c[1]), tonumber(c[2]) or 1, 0) end
+      end
     end
   end
+  lines[#lines + 1] = '<font color="#FFAA4A"><b>ITEMS</b></font>  <font color="#8C8C96">' .. haveCount .. '/' .. totalCount .. '</font>'
+  for _, l in ipairs(itemLines) do lines[#lines + 1] = l end
   lines[#lines + 1] = ""
-  lines[#lines + 1] = "MATERIALS LEFT:"
+  lines[#lines + 1] = '<font color="#FFAA4A"><b>MATERIALS LEFT</b></font>'
   local mats = {}
   for mat, qty in pairs(need) do
     local left = qty - (counts[mat] or 0)
     if left > 0 then mats[#mats + 1] = { mat = mat, left = left } end
   end
-  table.sort(mats, function(a, b) return a.mat < b.mat end)
+  table.sort(mats, function(a, b) return a.left > b.left end)
   if #mats == 0 then
-    lines[#lines + 1] = "  (all materials ready)"
+    lines[#lines + 1] = '<font color="#7DFF9B">● All materials ready</font>'
   else
     for i, m in ipairs(mats) do
-      if i > 14 then lines[#lines + 1] = "  ... +" .. tostring(#mats - 14) .. " more" break end
-      lines[#lines + 1] = "[ ] " .. m.mat .. " x" .. tostring(m.left)
+      if i > 11 then lines[#lines + 1] = '<font color="#8C8C96">+ ' .. tostring(#mats - 11) .. ' more…</font>' break end
+      lines[#lines + 1] = '<font color="#8C8C96">●</font> <font color="#F2F2F5">' .. m.mat .. '</font>   <font color="#FFD166"><b>x' .. tostring(m.left) .. '</b></font>'
     end
   end
   body.Text = table.concat(lines, "\n")
+  tierLabel.Text = string.upper(tier)
+  local g = _G.RB_CFG_GATHER_ON and '<font color="#7DFF9B">ON</font>' or '<font color="#6E6E78">off</font>'
+  local ga = _G.RB_CFG_GEARAUTO_ON and '<font color="#7DFF9B">ON</font>' or '<font color="#6E6E78">off</font>'
+  footer.Text = "auto gather " .. g .. "   ·   gear auto " .. ga
+  local h = 66 + (#lines) * 16 + 14
+  if h < 120 then h = 120 end
+  frame.Size = UDim2.fromOffset(306, h)
 end)
 """,
     onDisable=r"if _G.RB_C_farmchk then pcall(function() _G.RB_C_farmchk:Disconnect() end) _G.RB_C_farmchk = nil end if _G.RB_FARMCHK then pcall(function() _G.RB_FARMCHK:Destroy() end) _G.RB_FARMCHK = nil end _G.RB_CHK_NEXT = nil")
@@ -1921,11 +1954,6 @@ add(id="traits_spin_delay", type="slider", tab="TRAITS", label="Spin spam delay 
 
 # ------------------------------------------------------------------ GEAR
 sect("GEAR", "Tier loadout")
-add(id="travel_speed", type="slider", tab="GEAR", label="CFrame travel speed (farm / gear, studs/s)",
-    description="How fast the CFrame travel runs for farming, smelting, drops (passes walls, stays on ground)", min=50, max=800, step=10, default=220,
-    onChange=r"_G.RB_CFG_TRAVEL = _G.RB_LAST_VALUE")
-
-
 GEAR_TIER_OPTIONS = [
     "Tier 1 (Stone tools + Wooden armour)",
     "Tier 2 (Copper/Iron tools, weapons, armour)",
@@ -2005,7 +2033,7 @@ end
 local function travelToPos(dest)
   local r0 = root()
   if not r0 or not dest then return false end
-  local speed = tonumber(_G.RB_CFG_TRAVEL) or 220
+  local speed = 300
   for attempt = 1, 3 do
     local rr0 = root()
     if not rr0 then return false end
@@ -2029,7 +2057,10 @@ local function travelToPos(dest)
       local tNow = os.clock()
       local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
       tPrev = tNow
-      local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
+      local sp = speed
+      if d < 30 then sp = 140 end
+      if d < 8 then sp = 70 end
+      local stepLen = math.min(d, math.min(math.max(sp * dtStep * 1.1, 0.5), 7))
       local dir = flatTo / d
       local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
       local function probe(stepL)
@@ -2429,6 +2460,21 @@ local function standAtPrompt(d, back)
   if dH > 3 then travelToPos(Vector3.new(st.X, pp.Y + 3, st.Z)) end
   return true
 end
+local function stationModel(prefix)
+  local folder = workspace:FindFirstChild("Buildings") or workspace
+  local best, bestd = nil, 1e9
+  local r = root()
+  for _, m in ipairs(folder:GetDescendants()) do
+    if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
+      local pos = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+      if pos then
+        local d = r and (pos.Position - r.Position).Magnitude or 0
+        if d < bestd then bestd, best = d, m end
+      end
+    end
+  end
+  return best
+end
 local function smeltIngot(oreKey, ingotKey)
   local fl = forgeList()
   if #fl == 0 then
@@ -2491,6 +2537,14 @@ ensureItem = function(key, depth)
     return hasItem(key)
   end
   if def.cost then
+    local station = "craftingtable"
+    if def.at == "Smith" then station = "blacksmith"
+    elseif def.at == "Bounty" then station = "bounty" end
+    local stationLabel = (station == "blacksmith" and "Blacksmith") or (station == "bounty" and "Bounty station") or "Crafting Table"
+    if not stationModel(station) then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: no " .. stationLabel .. " found - place one first (needed for " .. tostring(key) .. ")") end
+      return false
+    end
     for _, c in ipairs(def.cost) do
       local mat, qty = c[1], c[2] or 1
       local tries = 0
@@ -2506,11 +2560,12 @@ ensureItem = function(key, depth)
         if not okG then break end
       end
     end
-    local station = (def.at == "Smith") and "blacksmith" or "craftingtable"
-    if def.tab == "Tools" or def.at == nil then station = "craftingtable" end
-    local model = nil
-    if def.at == "Bounty" then model = tpTo("bounty") end
-    if not model then model = tpTo(station) end
+    local model = tpTo(station)
+    if not model and station == "bounty" then model = tpTo("blacksmith") end
+    if not model then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: could not reach " .. stationLabel .. " for " .. tostring(key)) end
+      return false
+    end
     local needLv = def.smith or def.stage
     if needLv then
       local lv = 0
