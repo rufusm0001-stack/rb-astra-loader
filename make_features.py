@@ -186,39 +186,38 @@ add(id="farm_kind", type="dropdown", tab="FARM", label="Gather node kind",
     onChange=r"_G.RB_CFG_NODE_KIND = _G.RB_LAST_VALUE")
 
 add(id="farm_auto_gather", type="toggle", tab="FARM", label="Auto gather nodes (real swing / prompts)",
-    description="Teleports to the nearest node of the selected kind, faces it and performs a REAL swing (client hit fx + server hit) then collects drops",
+    description="Faces node at working distance, punches/swings trees & crystal (CombatAttack), gathers rock/ore via GatherHit, harvests fiber/food/crop with E prompt, collects drops then next node",
     default=False,
     onEnable=COMMON + REQUIRE_PN + r"""
 local function kindOk(kind)
-  local want = _G.RB_CFG_NODE_KIND or "tree"
+  local want = _G.RB_CFG_NODE_KIND or "All"
   return want == "All" or kind == tostring(want)
 end
-local function pickDrops(root, maxN)
+local function collectNear(root, radius, maxN)
   local drops = workspace:FindFirstChild("Drops")
-  if not drops then return end
-  local flt = _G.RB_CFG_DROP_FILTER or "All"
+  if not drops then return 0 end
   local n = 0
   for _, d in ipairs(drops:GetChildren()) do
-    if n >= (maxN or 2) then break end
-    if flt == "All" or tostring(d.Name) == tostring(flt) then
-      local part = partOf(d)
-      if part and (part.Position - root.Position).Magnitude < 350 then
-        travelTo(part.Position + Vector3.new(0, 3, 0))
-        pcall(function() Gather:FireServer("take", part) end)
-        task.wait(0.12)
-        n = n + 1
-      end
+    if n >= (maxN or 3) then break end
+    local part = partOf(d)
+    if part and (part.Position - root.Position).Magnitude < (radius or 90) then
+      travelTo(part.Position + Vector3.new(0, 3, 0))
+      pcall(function() Gather:FireServer("take", part) end)
+      task.wait(0.12)
+      n = n + 1
     end
   end
+  return n
 end
+_G.RB_CFG_GATHER_ON = true
 _G.RB_T_farm_gather = task.spawn(function()
   while true do
     local root = hrp()
     if root then
-      if _G.RB_CFG_GATHER_PICKUP ~= false then pickDrops(root, 2) end
+      if _G.RB_CFG_GATHER_PICKUP ~= false then collectNear(root, 70, 2) end
       local best, bestd = nil, 1e9
       for id, v in pairs(PN.live) do
-        if v.node and kindOk(v.node.kind) then
+        if type(v) == "table" and v.node and kindOk(v.node.kind) then
           local d = (v.node.cf.Position - root.Position).Magnitude
           if d < bestd then bestd, best = d, v end
         end
@@ -226,36 +225,60 @@ _G.RB_T_farm_gather = task.spawn(function()
       if best then
         local node = best.node
         local pos = node.cf.Position
+        local kind = node.kind
         local ch = char()
         local carrying = ch and ch:GetAttribute("Carrying")
         if carrying and carrying ~= 0 and carrying ~= false then
           pcall(function() Gather:FireServer("drop", true) end)
-          task.wait(0.45)
+          task.wait(0.4)
         end
-        local kind = node.kind
-        local off = 2.6
-        if kind == "rock" or kind == "ore" then off = 6.0
-        elseif kind == "crystal" then off = 4.0 end
-        local stand = pos + node.cf.LookVector * off
+        local reach = 3
+        pcall(function() reach = PN.reach and PN.reach(node) or reach end)
+        local standDist = 2.4
+        if kind == "rock" or kind == "ore" then
+          standDist = math.clamp((reach or 9) * 0.75, 6, 8)
+        elseif kind == "fiber" or kind == "food" or kind == "crop" or kind == "bush" then
+          standDist = math.clamp((reach or 4) - 1.0, 2.5, 5)
+        end
+        local stand = pos + node.cf.LookVector * standDist
         stand = Vector3.new(stand.X, pos.Y + 3, stand.Z)
-        if not travelTo(stand) then travelTo(pos + Vector3.new(0, 3, 0)) end
-        local rr0 = hrp()
-        if rr0 then pcall(function() rr0.CFrame = CFrame.lookAt(rr0.Position, pos) end) end
-        task.wait(0.1)
-        if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
+        if not travelTo(stand) then travelTo(Vector3.new(pos.X, pos.Y + 3, pos.Z)) end
+        local rr = hrp()
+        if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, pos) end) end
+        task.wait(0.08)
+        if kind == "tree" or kind == "crystal" then
+          if not combatAttack() then gatherHitAt(node.cf, 3) end
+        elseif kind == "rock" or kind == "ore" then
           if not gatherHitAt(node.cf, 3) then
-            pcall(function() Gather:FireServer("hit", node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
+            pcall(function() Gather:FireServer("hit", node.id, 3) end)
           end
         else
+          local bestP, bestPD = nil, 14
           for _, d in ipairs(workspace:GetDescendants()) do
             if d:IsA("ProximityPrompt") and d.Enabled then
               local at = string.lower(tostring(d.ActionText or ""))
-              if (at:find("pick up") or at:find("pick berries") or at:find("harvest")) and not at:find("job") then firePrompt(d) break end
+              if (at:find("pick up") or at:find("pick berries") or at:find("harvest") or at:find("reed")) and not at:find("job") then
+                local pp = promptPos(d)
+                if pp then
+                  local pd = (pp - pos).Magnitude
+                  if pd < bestPD then bestPD, bestP = pd, d end
+                end
+              end
             end
           end
+          if bestP then
+            local pp = promptPos(bestP)
+            if pp then travelTo(pp + Vector3.new(0, 3, 0)) end
+            firePrompt(bestP)
+          end
         end
-        local delay = (tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000
-        task.wait(delay + math.random() * 0.08)
+        task.wait((tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000 + math.random() * 0.05)
+        -- if the node just died, wait for drops then collect immediately
+        if PN.live[node.id] == nil and _G.RB_CFG_GATHER_PICKUP ~= false then
+          task.wait(0.35)
+          local r2 = hrp()
+          if r2 then collectNear(r2, 70, 4) end
+        end
       else
         task.wait(0.4)
       end
@@ -265,7 +288,7 @@ _G.RB_T_farm_gather = task.spawn(function()
   end
 end)
 """,
-    onDisable=r"if _G.RB_T_farm_gather then pcall(task.cancel, _G.RB_T_farm_gather) _G.RB_T_farm_gather = nil end")
+    onDisable=r"if _G.RB_T_farm_gather then pcall(task.cancel, _G.RB_T_farm_gather) _G.RB_T_farm_gather = nil end _G.RB_CFG_GATHER_ON = false")
 
 add(id="farm_gather_pickup", type="toggle", tab="FARM", label="Gather: auto pick up drops too",
     description="While auto gather is on, takes nearby drops before moving to the next node", default=True,
@@ -367,6 +390,110 @@ if h and drops then
   if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end
 end
 """)
+
+sect("FARM", "Overlay")
+add(id="farm_checklist", type="toggle", tab="FARM", label="Farm checklist overlay (top-left)",
+    description="Little panel while auto gather / gear auto is on: checked items of the selected gear tier + materials still needed; auto-updates with tier and inventory",
+    default=True,
+    onEnable=COMMON + r"""
+local Items = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Items"))
+local defs = Items.def or Items
+local TIERS = {
+  ["Tier 1"] = { "StoneAxe", "StonePickaxe", "ThrowingSpear", "WoodenHelmet", "WoodenChestplate" },
+  ["Tier 2"] = { "CopperAxe", "CopperPickaxe", "IronAxe", "IronPickaxe", "IronSpear", "IronSword", "CopperHelmet", "CopperChestplate", "IronChainmail", "IronHelmet", "IronChestplate" },
+  ["Tier 3"] = { "CrystalAxe", "CrystalPickaxe" },
+  ["Tier 4"] = { "SteelAxe", "SteelPickaxe", "StarforgeHammer", "SteelSword", "SteelBlade", "SteelHelmet", "SteelChestplate", "SteelShoulderGuns", "StarfallRig" },
+  ["Tier 5"] = { "ShadeHood", "ShadeSuit", "Hushfang", "StarfallRig", "TrackerBand", "BountyTablet" },
+}
+local function tierKey()
+  local s = tostring(_G.RB_CFG_GEAR_TIER or "Tier 1")
+  for k in pairs(TIERS) do if string.sub(s, 1, #k) == k then return k end end
+  return "Tier 1"
+end
+local parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
+if _G.RB_FARMCHK then pcall(function() _G.RB_FARMCHK:Destroy() end) _G.RB_FARMCHK = nil end
+local gui = Instance.new("ScreenGui"); gui.Name = "RB_FarmChecklist"; gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.Parent = parent
+_G.RB_FARMCHK = gui
+local frame = Instance.new("Frame")
+frame.Position = UDim2.fromOffset(12, 58); frame.Size = UDim2.fromOffset(268, 250)
+frame.BackgroundColor3 = Color3.fromRGB(16, 16, 20); frame.BackgroundTransparency = 0.2
+frame.BorderSizePixel = 0; frame.Active = false; frame.Visible = false; frame.Parent = gui
+local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 6); cr.Parent = frame
+local stroke = Instance.new("UIStroke"); stroke.Color = Color3.fromRGB(255, 145, 60); stroke.Thickness = 1.2; stroke.Transparency = 0.35; stroke.Parent = frame
+local title = Instance.new("TextLabel"); title.BackgroundTransparency = 1; title.Position = UDim2.fromOffset(10, 6); title.Size = UDim2.new(1, -20, 0, 20)
+title.Text = "AUTO FARM  checklist"; title.Font = Enum.Font.GothamBold; title.TextSize = 13; title.TextColor3 = Color3.fromRGB(255, 170, 70)
+title.TextXAlignment = Enum.TextXAlignment.Left; title.Parent = frame
+local body = Instance.new("TextLabel"); body.BackgroundTransparency = 1; body.Position = UDim2.fromOffset(10, 28); body.Size = UDim2.new(1, -20, 1, -34)
+body.Text = ""; body.Font = Enum.Font.GothamMedium; body.TextSize = 12; body.TextColor3 = Color3.fromRGB(245, 245, 245)
+body.TextXAlignment = Enum.TextXAlignment.Left; body.TextYAlignment = Enum.TextYAlignment.Top; body.Parent = frame
+local function hasTool(key)
+  local nm = string.lower(string.gsub(tostring(defs[key] and defs[key].name or key), " ", ""))
+  for _, cont in ipairs({ plr.Character, plr:FindFirstChild("Backpack") }) do
+    if cont then
+      for _, t in ipairs(cont:GetChildren()) do
+        if t:IsA("Tool") and string.lower(string.gsub(tostring(t.Name), " ", "")) == nm then return true end
+      end
+    end
+  end
+  return false
+end
+_G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
+  local vis = (_G.RB_CFG_GATHER_ON or _G.RB_CFG_GEARAUTO_ON) and true or false
+  if frame.Visible ~= vis then frame.Visible = vis end
+  if not vis then return end
+  local now = os.clock()
+  if _G.RB_CHK_NEXT and now < _G.RB_CHK_NEXT then return end
+  _G.RB_CHK_NEXT = now + 0.45
+  local counts = {}
+  if type(_G.RB_INV) == "table" then
+    for _, e in ipairs(_G.RB_INV) do
+      if type(e) == "table" and e.key then
+        local k = tostring(e.key)
+        counts[k] = (counts[k] or 0) + (tonumber(e.n) or 0)
+      end
+    end
+  end
+  local tier = tierKey()
+  local lines = {}
+  local need = {}
+  local function addMat(mat, qty, depth)
+    local d = defs[mat]
+    if d and type(d.cost) == "table" and depth < 4 then
+      for _, c in ipairs(d.cost) do addMat(tostring(c[1]), (tonumber(c[2]) or 1) * qty, depth + 1) end
+    else
+      need[mat] = (need[mat] or 0) + qty
+    end
+  end
+  lines[#lines + 1] = "TIER: " .. tier
+  for _, key in ipairs(TIERS[tier] or {}) do
+    local have = (counts[key] or 0) > 0 or hasTool(key)
+    lines[#lines + 1] = (have and "[x] " or "[ ] ") .. tostring(defs[key] and defs[key].name or key)
+    if not have and defs[key] and type(defs[key].cost) == "table" then
+      for _, c in ipairs(defs[key].cost) do addMat(tostring(c[1]), tonumber(c[2]) or 1, 0) end
+    end
+  end
+  lines[#lines + 1] = ""
+  lines[#lines + 1] = "MATERIALS LEFT:"
+  local mats = {}
+  for mat, qty in pairs(need) do
+    local left = qty - (counts[mat] or 0)
+    if left > 0 then mats[#mats + 1] = { mat = mat, left = left } end
+  end
+  table.sort(mats, function(a, b) return a.mat < b.mat end)
+  if #mats == 0 then
+    lines[#lines + 1] = "  (all materials ready)"
+  else
+    for i, m in ipairs(mats) do
+      if i > 14 then lines[#lines + 1] = "  ... +" .. tostring(#mats - 14) .. " more" break end
+      lines[#lines + 1] = "[ ] " .. m.mat .. " x" .. tostring(m.left)
+    end
+  end
+  body.Text = table.concat(lines, "\n")
+end)
+""",
+    onDisable=r"if _G.RB_C_farmchk then pcall(function() _G.RB_C_farmchk:Disconnect() end) _G.RB_C_farmchk = nil end if _G.RB_FARMCHK then pcall(function() _G.RB_FARMCHK:Destroy() end) _G.RB_FARMCHK = nil end _G.RB_CHK_NEXT = nil")
 
 sect("FARM", "Jobs")
 add(id="farm_job_name", type="dropdown", tab="FARM", label="Job to take",
@@ -1917,11 +2044,17 @@ end)
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
     onEnable=GEAR_TIERS_CODE + r"""
+_G.RB_CFG_GEARAUTO_ON = true
 _G.RB_T_gear_auto = task.spawn(function()
   local t = tierKey()
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
   local passes, lastDone = 0, -1
   while true do
+    local curT = tierKey()
+    if curT ~= t then
+      t = curT; passes = 0; lastDone = -1
+      if type(_G.RB.log) == "function" then _G.RB.log("gear auto: switching to " .. t) end
+    end
     passes = passes + 1
     local done = 0
     for _, key in ipairs(TIERS[t] or {}) do
@@ -1941,7 +2074,7 @@ _G.RB_T_gear_auto = task.spawn(function()
   end
 end)
 """,
-    onDisable=r"if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end")
+    onDisable=r"if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end _G.RB_CFG_GEARAUTO_ON = false")
 
 add(id="gear_craft_item", type="dropdown", tab="GEAR", label="Craft single item",
     description="Pick what to craft at a station", default="StoneAxe",
