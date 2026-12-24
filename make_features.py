@@ -262,7 +262,7 @@ local function travelTo(dest, speed)
           if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
         end
         if cur.Y < clearY - 1 then
-          if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("travel: steep - climb clearance") end
+          if tNow - lastClimbLog > 20 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("travel: steep - climb clearance") end
           np = Vector3.new(cur.X, cur.Y + math.min(maxRise * dtStep, clearY - cur.Y), cur.Z)
           pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
         else
@@ -2464,7 +2464,7 @@ local function travelToPos(dest)
           if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
         end
         if cur.Y < clearY - 1 then
-          if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("gear travel: steep - climb clearance") end
+          if tNow - lastClimbLog > 20 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("gear travel: steep - climb clearance") end
           np = Vector3.new(cur.X, cur.Y + math.min(maxRise * dtStep, clearY - cur.Y), cur.Z)
           pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
         else
@@ -3709,7 +3709,9 @@ local function autoUpgradeStation(station, targetLv)
             local cmax = tonumber(cc:GetAttribute("CarryMax")) or 2
             if (tonumber(cc:GetAttribute("Carrying")) or 0) >= cmax then depositHeld() end
           end
-          if gatherRaw(key) then doneN = doneN + 1 end
+          local okG = gatherRaw(key)
+          if okG then doneN = doneN + 1 end
+          if type(_G.RB.log) == "function" then _G.RB.log(("upgrade %s: %s %s -> %d/%d"):format(station, key, okG and "ok" or "miss", doneN, qty)) end
           task.wait(0.1)
         end
         depositHeld()
