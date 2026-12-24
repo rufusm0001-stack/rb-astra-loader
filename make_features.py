@@ -177,6 +177,7 @@ local function travelTo(dest, speed)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
   local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
+  local lastT = os.clock()
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -185,6 +186,9 @@ local function travelTo(dest, speed)
     local rr = hrp()
     if not rr then return false end
     local cur = rr.Position
+    local nowT = os.clock()
+    local dt = math.clamp(nowT - lastT, 0.001, 0.5)
+    lastT = nowT
     if attackedNow() then
       if type(_G.RB.log) == "function" then _G.RB.log("travel: ATTACKED - escaping to Town Hall") end
       _G.RB_ATTACKED = os.clock()
@@ -235,7 +239,7 @@ local function travelTo(dest, speed)
       return finish(false)
     end
     if cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * 0.05), cur.Z)
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
       pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
@@ -244,11 +248,11 @@ local function travelTo(dest, speed)
         local dir = to / d
         local sp = 110
         if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
-        local step = math.min(d, sp * 0.05)
+        local step = math.min(d, sp * dt)
         local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
         pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
       elseif cur.Y > dest.Y + 1.0 then
-        local ny = math.max(dest.Y, cur.Y - 250 * 0.05)
+        local ny = math.max(dest.Y, cur.Y - 250 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
@@ -2354,6 +2358,7 @@ local function travelToPos(dest, speed)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
   local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
+  local lastT = os.clock()
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -2362,6 +2367,9 @@ local function travelToPos(dest, speed)
     local rr = root()
     if not rr then return false end
     local cur = rr.Position
+    local nowT = os.clock()
+    local dt = math.clamp(nowT - lastT, 0.001, 0.5)
+    lastT = nowT
     if attackedNow() then
       if type(_G.RB.log) == "function" then _G.RB.log("gear travel: ATTACKED - escaping to Town Hall") end
       _G.RB_ATTACKED = os.clock()
@@ -2412,7 +2420,7 @@ local function travelToPos(dest, speed)
       return finish(false)
     end
     if cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * 0.05), cur.Z)
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
       pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
@@ -2421,11 +2429,11 @@ local function travelToPos(dest, speed)
         local dir = to / d
         local sp = 110
         if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
-        local step = math.min(d, sp * 0.05)
+        local step = math.min(d, sp * dt)
         local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
         pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
       elseif cur.Y > dest.Y + 1.0 then
-        local ny = math.max(dest.Y, cur.Y - 250 * 0.05)
+        local ny = math.max(dest.Y, cur.Y - 250 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
