@@ -122,8 +122,8 @@ local function travelTo(dest, speed)
       local newPos, gy = probe(stepLen)
       if gy then
         local dg = gy - g0
-        local maxUp = 30 * dtStep
-        local maxDown = 40 * dtStep
+        local maxUp = 12 * dtStep
+        local maxDown = 20 * dtStep
         if dg > maxUp or -dg > maxDown then
           local ratio = 1
           if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
@@ -219,9 +219,15 @@ add(id="farm_auto_gather", type="toggle", tab="FARM", label="Auto gather nodes (
     description="Faces node at working distance, punches/swings trees & crystal (CombatAttack), gathers rock/ore via GatherHit, harvests fiber/food/crop with E prompt, collects drops then next node",
     default=False,
     onEnable=COMMON + REQUIRE_PN + r"""
+local Planet = require(game:GetService("ReplicatedStorage").Shared.Planet)
 local function kindOk(kind)
   local want = _G.RB_CFG_NODE_KIND or "All"
   return want == "All" or kind == tostring(want)
+end
+local function elevDiff(pos, rootPos)
+  local ok, c = pcall(function() return Planet.nearest(pos).center end)
+  if not ok or not c then return 0 end
+  return math.abs((pos - c).Magnitude - (rootPos - c).Magnitude)
 end
 local function isCarryDrop(d)
   local nm = tostring(d.Name)
@@ -332,6 +338,7 @@ _G.RB_T_farm_gather = task.spawn(function()
       local bad = _G.RB_BAD_NODES
       local nowT = os.clock()
       local best, bestd = nil, 1e9
+      local bestAny, bestAnyD = nil, 1e9
       for id, v in pairs(PN.live) do
         if type(v) == "table" and v.node and kindOk(v.node.kind) and not (bad[id] and bad[id] > nowT) then
           local skip = false
@@ -345,11 +352,16 @@ _G.RB_T_farm_gather = task.spawn(function()
             if (tonumber(need) or 0) > have then skip = true end
           end
           if not skip then
-            local d = (v.node.cf.Position - root.Position).Magnitude
-            if d < bestd then bestd, best = d, v end
+            local npos = v.node.cf.Position
+            local d = (npos - root.Position).Magnitude
+            if d < bestAnyD then bestAnyD, bestAny = d, v end
+            if elevDiff(npos, root.Position) <= 12 then
+              if d < bestd then bestd, best = d, v end
+            end
           end
         end
       end
+      best = best or bestAny
       if best then
         local node = best.node
         local pos = node.cf.Position
@@ -2027,8 +2039,8 @@ local function travelToPos(dest)
       local newPos, gy = probe(stepLen)
       if gy then
         local dg = gy - g0
-        local maxUp = 30 * dtStep
-        local maxDown = 40 * dtStep
+        local maxUp = 12 * dtStep
+        local maxDown = 20 * dtStep
         if dg > maxUp or -dg > maxDown then
           local ratio = 1
           if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
@@ -2236,21 +2248,31 @@ local function canMineNode(v)
   need = tonumber(need) or 0
   return need <= pickLevel()
 end
+local PlanetG = require(game:GetService("ReplicatedStorage").Shared.Planet)
+local function elevDiffG(pos, rootPos)
+  local ok, c = pcall(function() return PlanetG.nearest(pos).center end)
+  if not ok or not c then return 0 end
+  return math.abs((pos - c).Magnitude - (rootPos - c).Magnitude)
+end
 local function nearestNode(kind)
   local r = root()
   _G.RB_BAD_NODES = _G.RB_BAD_NODES or {}
   local bad = _G.RB_BAD_NODES
   local nowT = os.clock()
   local best, bestd = nil, 1e9
+  local bestAny, bestAnyD = nil, 1e9
   for id, v in pairs(PN.live) do
     if type(v) == "table" and v.node and v.node.kind == kind and not (bad[id] and bad[id] > nowT) then
       if (kind ~= "crystal" and kind ~= "ore") or canMineNode(v) then
         local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
-        if d < bestd then bestd, best = d, v end
+        if d < bestAnyD then bestAnyD, bestAny = d, v end
+        if r and elevDiffG(v.node.cf.Position, r.Position) <= 12 then
+          if d < bestd then bestd, best = d, v end
+        end
       end
     end
   end
-  return best
+  return best or bestAny
 end
 local function gatherRaw(name)
   local want = string.lower(tostring(name))
