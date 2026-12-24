@@ -490,14 +490,23 @@ task.defer(function()
   end
 end)
 
-local oklu, lubody = pcall(function() return http_request(CONFIG.base .. '/latest_ui', 'GET') end)
-if oklu and type(lubody) == 'string' and lubody ~= '' then
-  local luchunk = loadstring(lubody)
+local function applyFeatLua(body)
+  if type(body) ~= 'string' or body == '' then return false end
+  local luchunk = loadstring(body)
   local luok, ludata = pcall(luchunk or function() return nil end)
   if luok and type(ludata) == 'table' and type(ludata.features) == 'table' then
     _G.RB_FEATURES = ludata.features
     CONFIG.ui = true
+    return true
   end
+  return false
+end
+local oklu, lubody = pcall(function() return http_request(CONFIG.base .. '/latest_ui', 'GET') end)
+local gotFeat = false
+if oklu then gotFeat = applyFeatLua(lubody) end
+if not gotFeat then
+  local fok, fbody = pcall(function() return game:HttpGet('https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/features.lua', true) end)
+  if fok then gotFeat = applyFeatLua(fbody) end
 end
 load_ui()
 pcall(function()

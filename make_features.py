@@ -1385,9 +1385,27 @@ add(id="esp_range", type="slider", tab="ESP", label="ESP range", min=50, max=800
     onChange=r"_G.RB_CFG_ESP_RANGE = _G.RB_LAST_VALUE")
 
 
+
+def lua_literal(o):
+    if o is None:
+        return "nil"
+    if isinstance(o, bool):
+        return "true" if o else "false"
+    if isinstance(o, (int, float)):
+        return repr(o)
+    if isinstance(o, str):
+        return json.dumps(o, ensure_ascii=False)
+    if isinstance(o, (list, tuple)):
+        return "{" + ",".join(lua_literal(x) for x in o) + "}"
+    if isinstance(o, dict):
+        return "{" + ",".join("[%s]=%s" % (lua_literal(k), lua_literal(v)) for k, v in o.items()) + "}"
+    return lua_literal(str(o))
+
 def main():
     with open(FEATURES_FILE, "w", encoding="utf-8") as f:
         json.dump(FEATURES, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(HERE, "features.lua"), "w", encoding="utf-8") as f:
+        f.write("return {features=" + lua_literal(FEATURES) + "}\n")
     try:
         with open(COMMANDS, encoding="utf-8") as f:
             cmds = json.load(f)
