@@ -57,17 +57,24 @@ def add(**kw):
 
 
 # ------------------------------------------------------------------ FARM
+add(id="farm_drop_filter", type="dropdown", tab="FARM", label="Drops to collect",
+    description="Only collect drops with this item name (or All)",
+    default="All", options=["All", "Log", "Stone", "IronOre", "Stick", "Sapling", "LootBag"],
+    onChange=r"_G.RB_CFG_DROP_FILTER = _G.RB_LAST_VALUE")
+
 add(id="farm_auto_drops", type="toggle", tab="FARM", label="Auto-collect drops (Workspace.Drops)",
+    description="Teleport to the nearest matching drop",
     default=False,
     onEnable=COMMON + r"""
 _G.RB_T_farm_drops = task.spawn(function()
   while true do
     local h = hrp(); local drops = workspace:FindFirstChild("Drops")
+    local flt = _G.RB_CFG_DROP_FILTER
     if h and drops then
       local best, bestd = nil, 1e9
       for _, d in ipairs(drops:GetChildren()) do
         local part = partOf(d)
-        if part then
+        if part and (flt == nil or flt == "All" or tostring(d.Name) == tostring(flt)) then
           local dist = (part.Position - h.Position).Magnitude
           if dist < bestd then bestd, best = dist, part end
         end
@@ -79,6 +86,24 @@ _G.RB_T_farm_drops = task.spawn(function()
 end)
 """,
     onDisable=r"if _G.RB_T_farm_drops then pcall(task.cancel, _G.RB_T_farm_drops) _G.RB_T_farm_drops = nil end")
+
+add(id="farm_tp_drop", type="button", tab="FARM", label="Teleport to nearest selected drop",
+    description="Uses the Drops to collect filter",
+    onClick=COMMON + r"""
+local h = hrp(); local drops = workspace:FindFirstChild("Drops")
+local flt = _G.RB_CFG_DROP_FILTER
+if h and drops then
+  local best, bestd = nil, 1e9
+  for _, d in ipairs(drops:GetChildren()) do
+    local part = partOf(d)
+    if part and (flt == nil or flt == "All" or tostring(d.Name) == tostring(flt)) then
+      local dist = (part.Position - h.Position).Magnitude
+      if dist < bestd then bestd, best = dist, part end
+    end
+  end
+  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end
+end
+""")
 
 add(id="farm_auto_chop", type="toggle", tab="FARM", label="Auto gather / chop (equip tool + swing + prompts)",
     default=False,
@@ -155,8 +180,8 @@ end)
 """,
     onDisable=r"if _G.RB_T_farm_prompts then pcall(task.cancel, _G.RB_T_farm_prompts) _G.RB_T_farm_prompts = nil end")
 
-add(id="farm_drop_esp", type="toggle", tab="FARM", label="ESP: drops (names + distance)",
-    default=False,
+add(id="farm_drop_esp", type="toggle", tab="FARM", label="ESP: drops (boxes)",
+    description="Boxes with item name and distance", default=False,
     onEnable=COMMON + r"""
 local gui = _G.RB_ESP_DROPS
 if not gui or not gui.Parent then
@@ -164,36 +189,48 @@ if not gui or not gui.Parent then
   gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
   _G.RB_ESP_DROPS = gui
 end
-local boxes = {}
+local slots = {}
+local function makeSlot()
+  local holder = Instance.new("Frame"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui
+  local bx = Instance.new("Frame"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)
+  bx.BorderSizePixel = 0; bx.Parent = holder
+  local st = Instance.new("UIStroke"); st.Color = Color3.fromRGB(255, 140, 40); st.Thickness = 1.5
+  st.Transparency = 0.1; st.Parent = bx
+  local tag = Instance.new("TextLabel"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 80, 0, 14)
+  tag.Position = UDim2.new(0.5, -40, 0, -16); tag.TextColor3 = Color3.fromRGB(255, 200, 100)
+  tag.TextSize = 11; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder
+  return { holder = holder, bx = bx, tag = tag }
+end
 local cam = workspace.CurrentCamera
 _G.RB_C_farm_dropesp = game:GetService("RunService").RenderStepped:Connect(function()
   local drops = workspace:FindFirstChild("Drops")
-  local n = 0
   local root = hrp(); local rp = root and root.Position
+  local n = 0
   if drops and cam then
     for _, d in ipairs(drops:GetChildren()) do
-      if n >= 40 then break end
+      if n >= 60 then break end
       local part = partOf(d)
       if part then
-        local sp, on = cam:WorldToViewportPoint(part.Position)
-        if on then
+        local p = part.Position
+        local ok1, top = pcall(function() return cam:WorldToViewportPoint(p + Vector3.new(0, 1.5, 0)) end)
+        local ok2, bot = pcall(function() return cam:WorldToViewportPoint(p - Vector3.new(0, 1.5, 0)) end)
+        if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then
           n = n + 1
-          local b = boxes[n]
-          if not b then
-            b = Instance.new("TextLabel"); b.Size = UDim2.fromOffset(120, 14)
-            b.BackgroundTransparency = 1; b.TextColor3 = Color3.fromRGB(255, 140, 40)
-            b.TextSize = 11; b.Font = Enum.Font.Code; b.TextStrokeTransparency = 0.4; b.Parent = gui
-            boxes[n] = b
-          end
-          b.Visible = true
-          b.Position = UDim2.new(0, sp.X - 60, 0, sp.Y - 7)
-          local dist = rp and (part.Position - rp).Magnitude or 0
-          b.Text = string.format("%s [%d]", tostring(d.Name), math.floor(dist + 0.5))
+          local it = slots[n]
+          if not it then it = makeSlot(); slots[n] = it end
+          it.holder.Visible = true
+          local h = math.clamp(math.abs(bot.Y - top.Y), 16, 260)
+          local w = math.clamp(h * 0.6, 16, 150)
+          local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2
+          it.holder.Position = UDim2.new(0, cx - w / 2, 0, cy - h / 2)
+          it.holder.Size = UDim2.fromOffset(w, h)
+          local dist = rp and (p - rp).Magnitude or 0
+          it.tag.Text = string.format("%s [%d]", tostring(d.Name), math.floor(dist + 0.5))
         end
       end
     end
   end
-  for i = n + 1, #boxes do boxes[i].Visible = false end
+  for i = n + 1, #slots do slots[i].holder.Visible = false end
 end)
 """,
     onDisable=r"if _G.RB_C_farm_dropesp then pcall(function() _G.RB_C_farm_dropesp:Disconnect() end) _G.RB_C_farm_dropesp = nil end if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end")
@@ -396,7 +433,8 @@ end)
     onDisable=r"if _G.RB_T_player_antiafk then pcall(task.cancel, _G.RB_T_player_antiafk) _G.RB_T_player_antiafk = nil end")
 
 # ------------------------------------------------------------------ MISC
-add(id="misc_esp_players", type="toggle", tab="MISC", label="ESP: players (name + health)", default=False,
+add(id="misc_esp_players", type="toggle", tab="MISC", label="ESP: players (boxes + health)",
+    description="Box outlines, name, health and distance", default=False,
     onEnable=COMMON + r"""
 local gui = _G.RB_ESP_PLAYERS
 if not gui or not gui.Parent then
@@ -404,38 +442,55 @@ if not gui or not gui.Parent then
   gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
   _G.RB_ESP_PLAYERS = gui
 end
-local boxes = {}
+local slots = {}
+local function makeSlot()
+  local holder = Instance.new("Frame"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui
+  local bx = Instance.new("Frame"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)
+  bx.BorderSizePixel = 0; bx.Parent = holder
+  local st = Instance.new("UIStroke"); st.Color = Color3.fromRGB(255, 70, 50); st.Thickness = 1.5
+  st.Transparency = 0.05; st.Parent = bx
+  local barBg = Instance.new("Frame"); barBg.Size = UDim2.new(0, 3, 1, 0); barBg.Position = UDim2.new(0, -6, 0, 0)
+  barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = holder
+  local bar = Instance.new("Frame"); bar.Size = UDim2.new(1, 0, 1, 0); bar.AnchorPoint = Vector2.new(0, 1)
+  bar.Position = UDim2.new(0, 0, 1, 0); bar.BackgroundColor3 = Color3.fromRGB(80, 230, 90); bar.BorderSizePixel = 0; bar.Parent = barBg
+  local tag = Instance.new("TextLabel"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 100, 0, 16)
+  tag.Position = UDim2.new(0.5, -50, 0, -18); tag.TextColor3 = Color3.fromRGB(255, 120, 100)
+  tag.TextSize = 12; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder
+  return { holder = holder, bx = bx, tag = tag, bar = bar }
+end
 _G.RB_C_misc_espplayers = game:GetService("RunService").RenderStepped:Connect(function()
   local plrs = game:GetService("Players")
   local cam = workspace.CurrentCamera
+  local me = hrp()
   local n = 0
   if cam then
     for _, p in ipairs(plrs:GetPlayers()) do
       if p ~= plr and p.Character then
         local r = p.Character:FindFirstChild("HumanoidRootPart")
         local h = p.Character:FindFirstChildOfClass("Humanoid")
-        if r and h then
-          local head = r.Position + Vector3.new(0, 2, 0)
-          local sp, on = cam:WorldToViewportPoint(head)
-          if on then
+        if r and h and h.Health > 0 then
+          local ok1, top = pcall(function() return cam:WorldToViewportPoint(r.Position + Vector3.new(0, 2.4, 0)) end)
+          local ok2, bot = pcall(function() return cam:WorldToViewportPoint(r.Position - Vector3.new(0, 3.0, 0)) end)
+          if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then
             n = n + 1
-            local b = boxes[n]
-            if not b then
-              b = Instance.new("TextLabel"); b.Size = UDim2.fromOffset(140, 16)
-              b.BackgroundTransparency = 1; b.TextSize = 12; b.Font = Enum.Font.Code
-              b.TextStrokeTransparency = 0.4; b.TextColor3 = Color3.fromRGB(255, 70, 50); b.Parent = gui
-              boxes[n] = b
-            end
-            b.Visible = true
-            b.Position = UDim2.new(0, sp.X - 70, 0, sp.Y - 8)
-            local d = hrp() and (r.Position - hrp().Position).Magnitude or 0
-            b.Text = string.format("%s %d [%d]", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(d + 0.5))
+            local it = slots[n]
+            if not it then it = makeSlot(); slots[n] = it end
+            it.holder.Visible = true
+            local bh = math.clamp(math.abs(bot.Y - top.Y), 24, 400)
+            local bw = math.clamp(bh * 0.42, 14, 220)
+            local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2
+            it.holder.Position = UDim2.new(0, cx - bw / 2, 0, cy - bh / 2)
+            it.holder.Size = UDim2.fromOffset(bw, bh)
+            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)
+            it.bar.Size = UDim2.new(1, 0, ratio, 0)
+            local dist = me and (r.Position - me.Position).Magnitude or 0
+            it.tag.Text = string.format("%s %d [%d]", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(dist + 0.5))
           end
         end
       end
     end
   end
-  for i = n + 1, #boxes do boxes[i].Visible = false end
+  for i = n + 1, #slots do slots[i].holder.Visible = false end
 end)
 """,
     onDisable=r"if _G.RB_C_misc_espplayers then pcall(function() _G.RB_C_misc_espplayers:Disconnect() end) _G.RB_C_misc_espplayers = nil end if _G.RB_ESP_PLAYERS then pcall(function() _G.RB_ESP_PLAYERS:Destroy() end) _G.RB_ESP_PLAYERS = nil end")

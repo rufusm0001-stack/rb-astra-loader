@@ -1,7 +1,8 @@
--- ui.lua — adapter: loads ui_panel.lua (designed by gpt-6.3) and wires the Astra bridge
--- and the dynamic _G.RB_FEATURES list into its tabs.
--- Feature spec: { id, type = toggle|slider|button, tab = FARM|COMBAT|PLAYER|MISC (default FARM),
---   label, default, min, max, step, onEnable, onDisable, onChange, onClick, code }
+-- ui.lua — adapter: loads ui_premium.lua (designed by gpt-6.3) and wires the Astra bridge
+-- and the dynamic _G.RB_FEATURES list into its pages.
+-- Feature spec: { id, type = toggle|slider|range|dropdown|pill|button|section|keybind|theme,
+--   tab = FARM|COMBAT|PLAYER|MISC (default FARM), label, description, default, value, min, max, step,
+--   minValue, maxValue, options, onEnable, onDisable, onChange, onClick, code }
 -- Action code runs via loadstring; _G.RB_LAST_VALUE holds the control value.
 
 local RB = _G.RB or {}
@@ -16,21 +17,21 @@ end
 
 local srcPanel = _G.RB_UI_PANEL_SOURCE
 if type(srcPanel) ~= "string" then
-  local ok, res = pcall(function() return game:HttpGet(REPO .. "ui_panel.lua", true) end)
+  local ok, res = pcall(function() return game:HttpGet(REPO .. "ui_premium.lua", true) end)
   if ok then srcPanel = res end
 end
 if type(srcPanel) ~= "string" or #srcPanel == 0 then
-  uiLog("ui_panel fetch failed")
+  uiLog("ui_premium fetch failed")
   return
 end
 local chunk, cerr = loadstring(srcPanel)
 if not chunk then
-  uiLog("ui_panel load failed: " .. tostring(cerr))
+  uiLog("ui_premium load failed: " .. tostring(cerr))
   return
 end
 local okPanel, Panel = pcall(chunk)
 if not okPanel or type(Panel) ~= "table" or type(Panel.BuildGui) ~= "function" then
-  uiLog("ui_panel error: " .. tostring(Panel))
+  uiLog("ui_premium error: " .. tostring(Panel))
   return
 end
 
@@ -42,14 +43,21 @@ if not parent then
   parent = lp and (lp:FindFirstChild("PlayerGui") or lp:WaitForChild("PlayerGui", 5))
 end
 
-local panel = Panel.BuildGui(parent)
-if not panel then
+local api = Panel.BuildGui(parent)
+if not api then
   uiLog("panel build failed")
   return
 end
 
 local ALIVE = true
-local FEATURE_TABS = { "FARM", "COMBAT", "PLAYER", "MISC" }
+local PAGES = {
+  { id = "farm", label = "Farm", icon = "target", alias = "FARM" },
+  { id = "combat", label = "Combat", icon = "bolt", alias = "COMBAT" },
+  { id = "player", label = "Player", icon = "eye", alias = "PLAYER" },
+  { id = "misc", label = "Misc", icon = "layers", alias = "MISC" },
+}
+local ALIAS = { FARM = "farm", COMBAT = "combat", PLAYER = "player", MISC = "misc" }
+for _, p in ipairs(PAGES) do pcall(function() api:addPage(p.id, { label = p.label, icon = p.icon }) end) end
 
 local function runAction(code, value)
   if type(code) ~= "string" or code == "" then return end
@@ -60,80 +68,90 @@ local function runAction(code, value)
   if not ok then uiLog("feature error: " .. tostring(err)) end
 end
 
-local function specTab(f)
+local function pageOf(f)
   local t = tostring(f.tab or f.category or "FARM"):upper()
-  if t ~= "FARM" and t ~= "COMBAT" and t ~= "PLAYER" and t ~= "MISC" then t = "MISC" end
-  return t
+  return ALIAS[t] or "misc"
 end
 
 local function addFeatureControl(f)
-  local tab = specTab(f)
+  local pageId = pageOf(f)
   local kind = f.type or "toggle"
-  if kind == "slider" then
-    panel.addSlider(tab, {
-      id = f.id, label = f.label or f.id,
-      min = f.min, max = f.max, step = f.step,
-      value = f.default or f.value,
-      onChange = function(v) runAction(f.onChange or f.code, v) end,
-    })
-  elseif kind == "button" then
-    panel.addButton(tab, {
-      id = f.id, label = f.label or f.id,
-      onClick = function() runAction(f.onClick or f.code, true) end,
-    })
-  else
-    panel.addToggle(tab, {
-      id = f.id, label = f.label or f.id,
-      default = f.default or f.value,
-      onEnable = function() runAction(f.onEnable or f.code, true) end,
-      onDisable = function() runAction(f.onDisable, false) end,
-    })
+  local desc = f.description or ""
+  local spec = {
+    id = f.id, type = kind, label = f.label or f.id, description = desc,
+    default = f.default, value = f.value,
+    min = f.min, max = f.max, step = f.step,
+    minValue = f.minValue, maxValue = f.maxValue,
+    options = f.options,
+    onClick = function() runAction(f.onClick or f.code, true) end,
+    onChange = function(v)
+      if f.onChange or f.code then runAction(f.onChange or f.code, v) end
+    end,
+    onEnable = function() runAction(f.onEnable or f.code, true) end,
+    onDisable = function() runAction(f.onDisable, false) end,
+  }
+  if kind == "button" then
+    spec.onChange = nil
+    spec.onEnable = nil
+    spec.onDisable = nil
+  elseif kind == "toggle" then
+    spec.onClick = nil
+  elseif kind == "dropdown" or kind == "pill" or kind == "keybind" or kind == "range" then
+    spec.onClick = nil
+  elseif kind == "section" or kind == "theme" then
+    spec.onClick = nil
+    spec.onChange = function(v) runAction(f.onChange or f.code, v) end
   end
+  local row, err = api:addControl(pageId, spec)
+  if not row and err then uiLog("addControl " .. tostring(f.id) .. ": " .. tostring(err)) end
 end
 
 local function addBridgeControls()
-  panel.addToggle("MISC", {
-    id = "rb_spy", label = "Remote spy",
+  local function c(spec) pcall(function() api:addControl("misc", spec) end) end
+  c({
+    id = "rb_spy", type = "toggle", label = "Remote spy",
+    description = "Hook FireServer / InvokeServer calls",
     default = (RB.spy_state and RB.spy_state()) or CONFIG.spy ~= false,
     onEnable = function() if RB.spy_start then RB.spy_start() end end,
     onDisable = function() if RB.spy_stop then RB.spy_stop() end end,
   })
-  panel.addToggle("MISC", {
-    id = "rb_cmd", label = "Command bridge",
+  c({
+    id = "rb_cmd", type = "toggle", label = "Command bridge",
+    description = "Allow queued commands to execute",
     default = CONFIG.commands ~= false,
     onEnable = function() CONFIG.commands = true end,
     onDisable = function() CONFIG.commands = false end,
   })
-  panel.addSlider("MISC", {
-    id = "rb_dump_every", label = "Auto-dump (s)", min = 0, max = 120, step = 1,
-    value = CONFIG.dump_every or 0,
+  c({
+    id = "rb_dump_every", type = "slider", label = "Auto-dump interval", description = "Seconds (0 = off)",
+    min = 0, max = 120, step = 1, value = CONFIG.dump_every or 0,
     onChange = function(v) CONFIG.dump_every = v end,
   })
-  panel.addSlider("MISC", {
-    id = "rb_depth", label = "Max depth", min = 1, max = 8, step = 1,
-    value = CONFIG.max_depth or 5,
+  c({
+    id = "rb_depth", type = "slider", label = "Max depth", description = "Instance tree crawl depth",
+    min = 1, max = 8, step = 1, value = CONFIG.max_depth or 5,
     onChange = function(v) CONFIG.max_depth = v end,
   })
-  panel.addSlider("MISC", {
-    id = "rb_inst", label = "Max instances", min = 500, max = 20000, step = 500,
-    value = CONFIG.max_instances or 6000,
+  c({
+    id = "rb_inst", type = "slider", label = "Max instances", description = "Instance dump limit",
+    min = 500, max = 20000, step = 500, value = CONFIG.max_instances or 6000,
     onChange = function(v) CONFIG.max_instances = math.floor(v) end,
   })
-  panel.addSlider("MISC", {
-    id = "rb_parts", label = "Part cap", min = 0, max = 4000, step = 100,
-    value = CONFIG.max_parts or 1500,
+  c({
+    id = "rb_parts", type = "slider", label = "Part cap", description = "BasePart dump limit",
+    min = 0, max = 4000, step = 100, value = CONFIG.max_parts or 1500,
     onChange = function(v) CONFIG.max_parts = math.floor(v) end,
   })
-  panel.addButton("MISC", {
-    id = "rb_dumpnow", label = "DUMP NOW (F7)",
+  c({
+    id = "rb_dumpnow", type = "button", label = "DUMP NOW (F7)", description = "Send a fresh game dump",
     onClick = function() if RB.dump then RB.dump() end end,
   })
-  panel.addButton("MISC", {
-    id = "rb_flush", label = "FLUSH SPY",
+  c({
+    id = "rb_flush", type = "button", label = "FLUSH SPY", description = "Send queued spy events",
     onClick = function() if RB.flush then RB.flush() end end,
   })
-  panel.addButton("MISC", {
-    id = "rb_clearlog", label = "CLEAR LOG",
+  c({
+    id = "rb_clearlog", type = "button", label = "CLEAR LOG", description = "Clear the activity log",
     onClick = function()
       local l = RB.logs
       if type(l) == "table" then for i = #l, 1, -1 do l[i] = nil end end
@@ -145,7 +163,7 @@ end
 local lastLogCount = 0
 local function rebuildFeatures()
   if not ALIVE then return end
-  for _, t in ipairs(FEATURE_TABS) do panel.clearTab(t) end
+  for _, p in ipairs(PAGES) do pcall(function() api:clearPage(p.id) end) end
   local list = _G.RB_FEATURES
   if type(list) == "table" then
     for _, f in ipairs(list) do
@@ -158,19 +176,20 @@ end
 _G.RB_UI_REBUILD = rebuildFeatures
 pcall(rebuildFeatures)
 
--- status + log forwarding
 local conn = task.spawn(function()
   while ALIVE do
     task.wait(0.5)
     if not ALIVE then break end
     local s = RB.stats or {}
-    panel.setStatus(("dump %s · %d inst · %d prompts · %d remotes · %d ui · spy %d"):format(
-      s.last_dump and os.date("%H:%M:%S", s.last_dump) or "--:--",
-      s.instances or 0, s.prompts or 0, s.remotes or 0, s.ui or 0, s.events or 0))
+    pcall(function()
+      api:setStats(("%d inst · %d prompts · %d remotes · spy %d"):format(
+        s.instances or 0, s.prompts or 0, s.remotes or 0, s.events or 0))
+      api:setStatus(("dump %s"):format(s.last_dump and os.date("%H:%M:%S", s.last_dump) or "--:--"))
+    end)
     local logs = RB.logs
     if type(logs) == "table" then
       if #logs > lastLogCount then
-        for i = lastLogCount + 1, #logs do panel.addLog(logs[i]) end
+        for i = lastLogCount + 1, #logs do pcall(function() api:addLog(logs[i]) end) end
         lastLogCount = #logs
       elseif #logs < lastLogCount then
         lastLogCount = #logs
@@ -182,10 +201,10 @@ end)
 local function cleanup()
   ALIVE = false
   if conn then pcall(task.cancel, conn) end
-  if panel and panel.gui then pcall(function() panel.gui:Destroy() end) end
+  pcall(function() if api and api.destroy then api:destroy() end end)
   _G.RB_UI_DESTROY = nil
   _G.RB_UI_REBUILD = nil
   _G.RB_UI = nil
 end
 _G.RB_UI_DESTROY = cleanup
-_G.RB_UI = { destroy = cleanup, root = panel.gui }
+_G.RB_UI = { destroy = cleanup, root = api.gui, api = api }
