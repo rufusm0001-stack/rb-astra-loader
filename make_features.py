@@ -99,6 +99,7 @@ local function travelTo(dest, speed)
     end
     local n = 0
     local ok = true
+    local tPrev = os.clock()
     while n < 4000 do
       n = n + 1
       local rr = hrp()
@@ -108,19 +109,41 @@ local function travelTo(dest, speed)
       local flatTo = Vector3.new(to.X, 0, to.Z)
       local d = flatTo.Magnitude
       if d < 2.0 then break end
-      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 5))
+      local tNow = os.clock()
+      local dtStep = math.clamp(tNow - tPrev, 0.001, 0.05)
+      tPrev = tNow
+      local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
       local dir = flatTo / d
-      local newPos = cur + dir * stepLen
-      local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+      local function probe(stepL)
+        local np = cur + dir * stepL
+        return np, groundYAt(np.X, np.Z, cur.Y)
+      end
+      local newPos, gy = probe(stepLen)
       if gy then
         local rise = gy - cur.Y
-        local drop = cur.Y - gy
-        if rise > math.max(2.0, stepLen * 0.55) or drop > 4.5 then
-          ok = false
-          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
-          break
+        local maxUp = 12 * dtStep
+        local maxDown = 20 * dtStep
+        if rise > maxUp or -rise > maxDown then
+          local ratio = 1
+          if rise > maxUp then ratio = math.min(ratio, maxUp / rise) end
+          if -rise > maxDown then ratio = math.min(ratio, maxDown / (-rise)) end
+          local s2 = stepLen * ratio
+          if s2 < 0.08 then
+            ok = false
+            if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+            break
+          end
+          newPos, gy = probe(s2)
+          if gy then
+            rise = gy - cur.Y
+            if rise > maxUp * 1.4 or -rise > maxDown * 1.4 then
+              ok = false
+              if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+              break
+            end
+          end
         end
-        newPos = Vector3.new(newPos.X, gy + 3, newPos.Z)
+        if gy then newPos = Vector3.new(newPos.X, gy + 3, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
       else
         newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
       end
@@ -1969,6 +1992,7 @@ local function travelToPos(dest)
     end
     local n = 0
     local ok = true
+    local tPrev = os.clock()
     while n < 4000 do
       n = n + 1
       local rr = root()
@@ -1978,19 +2002,41 @@ local function travelToPos(dest)
       local flatTo = Vector3.new(to.X, 0, to.Z)
       local d = flatTo.Magnitude
       if d < 2.0 then break end
-      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 5))
+      local tNow = os.clock()
+      local dtStep = math.clamp(tNow - tPrev, 0.001, 0.05)
+      tPrev = tNow
+      local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
       local dir = flatTo / d
-      local newPos = cur + dir * stepLen
-      local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+      local function probe(stepL)
+        local np = cur + dir * stepL
+        return np, groundYAt(np.X, np.Z, cur.Y)
+      end
+      local newPos, gy = probe(stepLen)
       if gy then
         local rise = gy - cur.Y
-        local drop = cur.Y - gy
-        if rise > math.max(2.0, stepLen * 0.55) or drop > 4.5 then
-          ok = false
-          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
-          break
+        local maxUp = 12 * dtStep
+        local maxDown = 20 * dtStep
+        if rise > maxUp or -rise > maxDown then
+          local ratio = 1
+          if rise > maxUp then ratio = math.min(ratio, maxUp / rise) end
+          if -rise > maxDown then ratio = math.min(ratio, maxDown / (-rise)) end
+          local s2 = stepLen * ratio
+          if s2 < 0.08 then
+            ok = false
+            if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+            break
+          end
+          newPos, gy = probe(s2)
+          if gy then
+            rise = gy - cur.Y
+            if rise > maxUp * 1.4 or -rise > maxDown * 1.4 then
+              ok = false
+              if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
+              break
+            end
+          end
         end
-        newPos = Vector3.new(newPos.X, gy + 3, newPos.Z)
+        if gy then newPos = Vector3.new(newPos.X, gy + 3, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
       else
         newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
       end
