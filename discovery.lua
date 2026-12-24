@@ -352,6 +352,14 @@ local function execute_command(cmd)
   elseif kind == 'set' then
     for k, v in pairs(cmd.config or {}) do CONFIG[k] = v end
     command_result(cmd.id, true, 'config updated')
+  elseif kind == 'ui' then
+    _G.RB_FEATURES = cmd.features or {}
+    local ok, err = true, nil
+    if type(_G.RB_UI_REBUILD) == 'function' then
+      ok, err = pcall(_G.RB_UI_REBUILD)
+    end
+    command_result(cmd.id, ok, ok and ('features: ' .. tostring(#_G.RB_FEATURES)) or tostring(err))
+    log(("cmd #%d ui features=%d"):format(cmd.id, #_G.RB_FEATURES))
   else
     command_result(cmd.id, false, 'unknown command kind: ' .. tostring(kind))
   end

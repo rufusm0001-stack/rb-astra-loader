@@ -35,7 +35,9 @@ MCP tools:
 - `rb_summary`, `rb_search_instances`, `rb_prompts`, `rb_remotes`, `rb_ui`, `rb_events`
 - `rb_queue_command` — kinds: `dump`, `fire` (RemoteEvent:FireServer(path,args)),
   `invoke` (RemoteFunction:InvokeServer(path,args)), `exec` (run Lua in the executor, returns result),
-  `set` (update discovery config keys)
+  `set` (update discovery config keys), `ui` (replace the in-game FEATURES section:
+  `features: [{id, type: toggle|slider|button, label, default, min, max, step, onEnable, onDisable, onChange, onClick}]`
+  — action code runs via loadstring with `_G.RB_LAST_VALUE` set)
 - `rb_command_results` — results posted back by the executor
 
 Codex config (`~/.codex/config.toml`):

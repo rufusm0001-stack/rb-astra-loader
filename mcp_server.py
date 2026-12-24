@@ -47,8 +47,8 @@ def _lua_literal(o):
 
 def _queue_command(args):
     kind = args.get("kind") or "dump"
-    if kind not in ("dump", "fire", "invoke", "exec", "set"):
-        return {"error": "kind must be dump|fire|invoke|exec|set"}
+    if kind not in ("dump", "fire", "invoke", "exec", "set", "ui"):
+        return {"error": "kind must be dump|fire|invoke|exec|set|ui"}
     with _lock:
         _next_id[0] += 1
         cmd = {"id": _next_id[0], "kind": kind}
@@ -62,6 +62,9 @@ def _queue_command(args):
         elif kind == "set":
             cfg = args.get("config")
             cmd["config"] = cfg if isinstance(cfg, dict) else {}
+        elif kind == "ui":
+            feats = args.get("features")
+            cmd["features"] = feats if isinstance(feats, list) else []
         _commands.append(cmd)
     return {"queued": cmd}
 
@@ -219,16 +222,22 @@ TOOLS = {
     "rb_queue_command": {
         "description": "Queue a command for the in-game executor script. kinds: dump (request a fresh dump); "
                        "fire (RemoteEvent:FireServer(path, args)); invoke (RemoteFunction:InvokeServer(path, args)); "
-                       "exec (run Lua code in the executor, result returned); set (update discovery config, e.g. max_depth).",
+                       "exec (run Lua code in the executor, result returned); set (update discovery config, e.g. max_depth); "
+                       "ui (replace the in-game GUI feature list — items {id, type: toggle|slider|button, label, default, "
+                       "min, max, step, code|onEnable|onDisable|onChange|onClick} where code runs via loadstring with _G.RB_LAST_VALUE set).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "kind": {"type": "string", "enum": ["dump", "fire", "invoke", "exec", "set"]},
+                "kind": {"type": "string", "enum": ["dump", "fire", "invoke", "exec", "set", "ui"]},
                 "path": {"type": "string", "description": "Instance full path (dot separated), e.g. ReplicatedStorage.Remotes.Farm"},
                 "method": {"type": "string", "description": "Override method name for fire/invoke"},
                 "args": {"type": "array", "description": "Arguments for fire/invoke"},
                 "code": {"type": "string", "description": "Lua source for kind=exec"},
                 "config": {"type": "object", "description": "Config keys for kind=set"},
+                "features": {
+                    "type": "array",
+                    "description": "Feature specs for kind=ui: {id, type: toggle|slider|button, label, default, min, max, step, code/onEnable/onDisable/onChange/onClick}",
+                },
             },
             "required": ["kind"],
         },

@@ -296,10 +296,14 @@ do
 end
 
 -- body
-local body = new("Frame", {
+local body = new("ScrollingFrame", {
   Size = UDim2.new(1, 0, 1, -HEADER_H),
   Position = UDim2.new(0, 0, 0, HEADER_H),
   BackgroundTransparency = 1,
+  BorderSizePixel = 0,
+  ScrollBarThickness = 4,
+  ScrollBarImageColor3 = C.red,
+  CanvasSize = UDim2.new(0, 0, 0, 760),
   ZIndex = 6,
   Parent = win,
 })
@@ -646,6 +650,174 @@ local logLabel = new("TextLabel", {
   Parent = logBox,
 })
 
+-- ============================================================ features (pushed by Astra)
+local featStartY = y + 104
+sectionLabel("FEATURES  ·  pushed by Astra", featStartY)
+local featHost = new("Frame", {
+  Size = UDim2.new(1, -32, 0, 0),
+  Position = UDim2.new(0, 16, 0, featStartY + 22),
+  BackgroundTransparency = 1,
+  ZIndex = 7,
+  Parent = body,
+})
+
+local featureConns = {}
+local function runAction(code, value)
+  if type(code) ~= "string" or code == "" then return end
+  local fn = loadstring(code)
+  if not fn then return end
+  _G.RB_LAST_VALUE = value
+  local ok, err = pcall(fn)
+  if not ok and type(RB.log) == "function" then RB.log("feature error: " .. tostring(err)) end
+end
+
+local function buildFeature(f, fy)
+  local labelText = tostring(f.label or f.id or "feature")
+  local kind = f.type or "toggle"
+  if kind == "button" then
+    local b = new("TextButton", {
+      Text = labelText, Font = FONT_TITLE, TextSize = 15, TextColor3 = C.text,
+      BackgroundColor3 = Color3.fromRGB(70, 18, 16), AutoButtonColor = false,
+      BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 32),
+      Position = UDim2.new(0, 0, 0, fy), ZIndex = 8, Parent = featHost,
+    })
+    new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+    new("UIStroke", { Color = C.red, Thickness = 1, Transparency = 0.4 }, b)
+    b.MouseEnter:Connect(function() tween(b, { BackgroundColor3 = Color3.fromRGB(150, 26, 20) }, 0.12) end)
+    b.MouseLeave:Connect(function() tween(b, { BackgroundColor3 = Color3.fromRGB(70, 18, 16) }, 0.12) end)
+    b.MouseButton1Click:Connect(function() runAction(f.onClick or f.code, true) end)
+    return 38
+  end
+
+  local rowH = (kind == "slider") and 44 or 34
+  local row = new("Frame", {
+    Size = UDim2.new(1, 0, 0, rowH),
+    Position = UDim2.new(0, 0, 0, fy), BackgroundTransparency = 1, ZIndex = 7, Parent = featHost,
+  })
+  new("TextLabel", {
+    Text = labelText, Font = FONT_BODY, TextSize = 16, TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1,
+    Size = UDim2.new(1, -70, 0, 22), ZIndex = 7, Parent = row,
+  })
+
+  if kind == "slider" then
+    local minV, maxV = tonumber(f.min) or 0, tonumber(f.max) or 100
+    local stepV = tonumber(f.step) or 1
+    local value = math.clamp(tonumber(f.default or f.value) or minV, minV, maxV)
+    local valLabel = new("TextLabel", {
+      Text = tostring(value), Font = FONT_MONO, TextSize = 14, TextColor3 = C.gold,
+      TextXAlignment = Enum.TextXAlignment.Right, BackgroundTransparency = 1,
+      Size = UDim2.new(0.3, 0, 0, 20), Position = UDim2.new(0.7, 0, 0, 0), ZIndex = 7, Parent = row,
+    })
+    local trackF = new("Frame", {
+      Size = UDim2.new(1, 0, 0, 8), Position = UDim2.new(0, 0, 0, 28),
+      BackgroundColor3 = Color3.fromRGB(40, 22, 22), BorderSizePixel = 0, ZIndex = 7, Parent = row,
+    })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, trackF)
+    local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = C.red, BorderSizePixel = 0, ZIndex = 8, Parent = trackF })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
+    local knob = new("Frame", {
+      Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, -7, 0.5, -7),
+      BackgroundColor3 = C.text, BorderSizePixel = 0, ZIndex = 9, Parent = trackF,
+    })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+    local function apply(v, fire)
+      v = math.clamp(v, minV, maxV)
+      if stepV > 0 then v = minV + math.floor((v - minV) / stepV + 0.5) * stepV end
+      v = math.clamp(v, minV, maxV)
+      value = v
+      local frac = (maxV > minV) and ((v - minV) / (maxV - minV)) or 0
+      fill.Size = UDim2.new(frac, 0, 1, 0)
+      knob.Position = UDim2.new(frac, -7, 0.5, -7)
+      valLabel.Text = (math.floor(v) == v) and tostring(math.floor(v)) or string.format("%.2f", v)
+      if fire then runAction(f.onChange or f.code, v) end
+    end
+    apply(value, false)
+    local dragging = false
+    local function fromX(mx)
+      local x = (mx - trackF.AbsolutePosition.X) / math.max(1, trackF.AbsoluteSize.X)
+      apply(minV + x * (maxV - minV), true)
+    end
+    local hit = new("TextButton", {
+      Size = UDim2.new(1, 0, 0, 24), Position = UDim2.new(0, 0, 0, 20),
+      BackgroundTransparency = 1, Text = "", ZIndex = 10, Parent = row,
+    })
+    featureConns[#featureConns + 1] = hit.InputBegan:Connect(function(input)
+      if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; fromX(input.Position.X)
+      end
+    end)
+    featureConns[#featureConns + 1] = UIS.InputChanged:Connect(function(input)
+      if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        fromX(input.Position.X)
+      end
+    end)
+    featureConns[#featureConns + 1] = UIS.InputEnded:Connect(function(input)
+      if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+      end
+    end)
+    return 46
+  end
+
+  -- toggle
+  local on = (f.default == true) or (f.value == true)
+  local pill = new("Frame", {
+    Size = UDim2.fromOffset(48, 24), Position = UDim2.new(1, -48, 0, 2),
+    BackgroundColor3 = on and C.red or Color3.fromRGB(40, 22, 22), BorderSizePixel = 0, ZIndex = 8, Parent = row,
+  })
+  new("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
+  local knob = new("Frame", {
+    Size = UDim2.fromOffset(18, 18), Position = on and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9),
+    BackgroundColor3 = on and C.ember or C.muted, BorderSizePixel = 0, ZIndex = 9, Parent = pill,
+  })
+  new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+  local function apply(onv, animate)
+    local kp = { Position = onv and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9), BackgroundColor3 = onv and C.ember or C.muted }
+    local pp = { BackgroundColor3 = onv and C.red or Color3.fromRGB(40, 22, 22) }
+    if animate then
+      tween(knob, kp, 0.16); tween(pill, pp, 0.16)
+    else
+      knob.Position = kp.Position; knob.BackgroundColor3 = kp.BackgroundColor3; pill.BackgroundColor3 = pp.BackgroundColor3
+    end
+  end
+  local btn = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 10, Parent = row })
+  btn.MouseButton1Click:Connect(function()
+    on = not on
+    apply(on, true)
+    if on then runAction(f.onEnable or f.code, true) else runAction(f.onDisable, false) end
+  end)
+  return 36
+end
+
+local function rebuildFeatures()
+  for _, c in ipairs(featureConns) do pcall(function() c:Disconnect() end) end
+  featureConns = {}
+  for _, ch in ipairs(featHost:GetChildren()) do pcall(function() ch:Destroy() end) end
+  local fy = 0
+  local list = _G.RB_FEATURES
+  if type(list) ~= "table" or #list == 0 then
+    new("TextLabel", {
+      Text = "no features yet — Astra pushes them here",
+      Font = FONT_BODY, TextSize = 14, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left,
+      BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), ZIndex = 7, Parent = featHost,
+    })
+    fy = 26
+  else
+    for _, f in ipairs(list) do
+      if type(f) == "table" then
+        local ok, h = pcall(buildFeature, f, fy)
+        if ok and type(h) == "number" then fy = fy + h end
+      end
+    end
+  end
+  featHost.Size = UDim2.new(1, -32, 0, fy)
+  body.CanvasSize = UDim2.new(0, 0, 0, featHost.Position.Y.Offset + fy + 16)
+end
+
+_G.RB_UI_REBUILD = rebuildFeatures
+pcall(rebuildFeatures)
+
 -- status/log loop
 task.defer(function()
   while alive do
@@ -725,8 +897,11 @@ local function cleanup()
   alive = false
   for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
   connections = {}
+  for _, c in ipairs(featureConns) do pcall(function() c:Disconnect() end) end
+  featureConns = {}
   if gui then pcall(function() gui:Destroy() end) end
   _G.RB_UI_DESTROY = nil
+  _G.RB_UI_REBUILD = nil
 end
 _G.RB_UI_DESTROY = cleanup
 _G.RB_UI = { destroy = cleanup, root = win }
