@@ -16,13 +16,71 @@ import threading
 import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = HERE
 DUMP_FILE = os.path.join(DATA_DIR, "rb_dump.json")
 EVENTS_FILE = os.path.join(DATA_DIR, "rb_events.jsonl")
+RESULTS_FILE = os.path.join(DATA_DIR, "rb_results.jsonl")
 
 _lock = threading.Lock()
+_commands = []          # [{id, kind, ...}]
+_next_id = [0]          # boxed counter
+
+
+def _lua_literal(o):
+    if o is None:
+        return "nil"
+    if isinstance(o, bool):
+        return "true" if o else "false"
+    if isinstance(o, (int, float)):
+        return repr(o)
+    if isinstance(o, str):
+        return json.dumps(o, ensure_ascii=False)
+    if isinstance(o, (list, tuple)):
+        return "{" + ",".join(_lua_literal(x) for x in o) + "}"
+    if isinstance(o, dict):
+        return "{" + ",".join("[%s]=%s" % (_lua_literal(k), _lua_literal(v)) for k, v in o.items()) + "}"
+    return _lua_literal(str(o))
+
+
+def _queue_command(args):
+    kind = args.get("kind") or "dump"
+    if kind not in ("dump", "fire", "invoke", "exec", "set"):
+        return {"error": "kind must be dump|fire|invoke|exec|set"}
+    with _lock:
+        _next_id[0] += 1
+        cmd = {"id": _next_id[0], "kind": kind}
+        if kind in ("fire", "invoke"):
+            cmd["path"] = args.get("path") or ""
+            if args.get("method"):
+                cmd["method"] = args["method"]
+            cmd["args"] = args.get("args") if isinstance(args.get("args"), list) else []
+        elif kind == "exec":
+            cmd["code"] = args.get("code") or ""
+        elif kind == "set":
+            cfg = args.get("config")
+            cmd["config"] = cfg if isinstance(cfg, dict) else {}
+        _commands.append(cmd)
+    return {"queued": cmd}
+
+
+def _command_results(args):
+    limit = int(args.get("limit") or 20)
+    out = []
+    try:
+        with open(RESULTS_FILE, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    try:
+                        out.append(json.loads(line))
+                    except Exception:
+                        pass
+    except FileNotFoundError:
+        pass
+    return out[-limit:]
 
 
 def _load_dump():
@@ -158,6 +216,29 @@ TOOLS = {
         },
         "fn": _events,
     },
+    "rb_queue_command": {
+        "description": "Queue a command for the in-game executor script. kinds: dump (request a fresh dump); "
+                       "fire (RemoteEvent:FireServer(path, args)); invoke (RemoteFunction:InvokeServer(path, args)); "
+                       "exec (run Lua code in the executor, result returned); set (update discovery config, e.g. max_depth).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["dump", "fire", "invoke", "exec", "set"]},
+                "path": {"type": "string", "description": "Instance full path (dot separated), e.g. ReplicatedStorage.Remotes.Farm"},
+                "method": {"type": "string", "description": "Override method name for fire/invoke"},
+                "args": {"type": "array", "description": "Arguments for fire/invoke"},
+                "code": {"type": "string", "description": "Lua source for kind=exec"},
+                "config": {"type": "object", "description": "Config keys for kind=set"},
+            },
+            "required": ["kind"],
+        },
+        "fn": _queue_command,
+    },
+    "rb_command_results": {
+        "description": "Results posted back by the executor script for queued commands",
+        "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "default": 20}}},
+        "fn": _command_results,
+    },
 }
 
 
@@ -180,6 +261,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json(_load_dump() or {})
         elif self.path == "/events":
             self._json(_load_events(limit=200))
+        elif self.path.startswith("/commands"):
+            since = 0
+            if "?" in self.path:
+                qs = parse_qs(self.path.split("?", 1)[1])
+                try:
+                    since = int((qs.get("since") or ["0"])[0])
+                except Exception:
+                    since = 0
+            with _lock:
+                cmds = [c for c in _commands if c["id"] > since]
+                last = _commands[-1]["id"] if _commands else since
+            body = "return " + _lua_literal({"last": last, "commands": cmds})
+            data = body.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         else:
             self._json({"error": "not found"}, 404)
 
@@ -202,6 +301,10 @@ class Handler(BaseHTTPRequestHandler):
                 with open(EVENTS_FILE, "a", encoding="utf-8") as f:
                     for ev in payload.get("events") or []:
                         f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+                self._json({"ok": True})
+            elif self.path == "/result":
+                with open(RESULTS_FILE, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(payload, ensure_ascii=False) + "\n")
                 self._json({"ok": True})
             else:
                 self._json({"error": "not found"}, 404)

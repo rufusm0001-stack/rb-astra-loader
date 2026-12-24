@@ -1,33 +1,33 @@
--- rb_script/discovery.lua — executor-side game dumper + remote spy -> local webhook.
--- Run this in a Roblox executor inside the game. It POSTs a JSON dump and a live
--- stream of RemoteEvent/RemoteFunction calls to the local MCP server
--- (mcp_server.py, default http://127.0.0.1:8765).
+-- discovery.lua — Roblox executor bridge for Astra.
+-- Dumps the client-side game tree/prompts/remotes/UI/player to the local webhook,
+-- spies RemoteEvent/RemoteFunction calls, and polls a command queue so Astra can
+-- fire remotes, run Lua and request dumps and see the results.
 
 local CONFIG = {
-  endpoint = _G.RB_ENDPOINT or "http://127.0.0.1:8765/ingest",
-  events_endpoint = _G.RB_EVENTS_ENDPOINT or "http://127.0.0.1:8765/events",
+  base = _G.RB_BASE or "http://127.0.0.1:8765",
   max_depth = 5,
   max_instances = 6000,
   max_parts = 1500,
   spy = true,
+  commands = true,
+  dump_every = 0,           -- seconds; 0 = only on load / F7 / command
+  command_poll = 1.5,
   flush_every = 2.0,
-  redump_on_demand = true,
 }
+if type(_G.RB_CONFIG) == "table" then
+  for k, v in pairs(_G.RB_CONFIG) do CONFIG[k] = v end
+end
+_G.RB_CONFIG = CONFIG
 
-local http_post = nil
-do
-  local candidates = {
-    (syn and syn.request),
-    (http_request),
-    (request),
-    (fluxus and fluxus.request),
-    (krnl and krnl.request),
-    (http and http.request),
-    (huge and huge.request),
-  }
-  for _, fn in ipairs(candidates) do
-    if type(fn) == "function" then http_post = fn break end
-  end
+local LOG_MAX = 60
+local logs = {}
+local stats = { instances = 0, prompts = 0, remotes = 0, ui = 0, events = 0, last_dump = 0 }
+
+local function log(msg)
+  local line = ("[%s] %s"):format(os.date("%H:%M:%S"), tostring(msg):sub(1, 160))
+  logs[#logs + 1] = line
+  if #logs > LOG_MAX then table.remove(logs, 1) end
+  print("[astra] " .. line)
 end
 
 -- ---------------------------------------------------------------- json encode
@@ -83,24 +83,45 @@ local function encode(v, depth, seen)
   end
 end
 
-local function post(url, payload)
-  local body = encode(payload)
-  if http_post then
-    local ok, res = pcall(http_post, {
-      Url = url, Method = 'POST',
-      Headers = { ['Content-Type'] = 'application/json' },
-      Body = body,
-    })
-    if ok then return true, res end
-    return false, tostring(res)
+-- -------------------------------------------------------------------- http
+local http_fn = nil
+do
+  local candidates = {
+    (syn and syn.request), (http_request), (request),
+    (fluxus and fluxus.request), (krnl and krnl.request),
+    (http and http.request), (huge and huge.request),
+  }
+  for _, fn in ipairs(candidates) do
+    if type(fn) == 'function' then http_fn = fn break end
   end
-  if type(writefile) == 'function' then
-    pcall(writefile, 'rb_last_payload.json', body)
+end
+
+local function http_request(url, method, body)
+  if not http_fn then return nil, "no http function in this executor" end
+  local ok, res = pcall(http_fn, {
+    Url = url, Method = method or 'GET',
+    Headers = { ['Content-Type'] = 'application/json' },
+    Body = body,
+  })
+  if not ok then return nil, tostring(res) end
+  if type(res) == 'table' then
+    return res.Body or res.body or ''
   end
+  return ''
+end
+
+local function post(path, payload)
+  local url = CONFIG.base .. path
+  if http_fn then
+    local body, err = http_request(url, 'POST', encode(payload))
+    if body == nil then return false, err end
+    return true
+  end
+  if type(writefile) == 'function' then pcall(writefile, 'rb_last_payload.json', encode(payload)) end
   return false, 'no http function in this executor'
 end
 
--- ------------------------------------------------------------------ helpers
+-- ---------------------------------------------------------------- helpers
 local function safe_get(obj, prop)
   local ok, v = pcall(function() return obj[prop] end)
   if ok and (type(v) == 'string' or type(v) == 'number' or type(v) == 'boolean') then return v end
@@ -124,31 +145,40 @@ local function path_of(inst)
   return ok and p or tostring(inst)
 end
 
--- --------------------------------------------------------------- tree crawl
+local function resolve_path(path)
+  if type(path) ~= 'string' or path == '' then return nil end
+  local parts = string.split(path, '.')
+  local cur = game
+  for i, name in ipairs(parts) do
+    if i == 1 then
+      local ok, svc = pcall(function() return game:GetService(name) end)
+      cur = (ok and svc) or cur:FindFirstChild(name)
+    else
+      cur = cur and cur:FindFirstChild(name)
+    end
+    if not cur then return nil end
+  end
+  return cur
+end
+
+-- ---------------------------------------------------------------- tree crawl
 local function collect()
   local out = {
-    ts = os.time(),
-    instances = {},
-    remotes = {},
-    prompts = {},
-    ui = {},
-    player = nil,
-    counts = {},
+    ts = os.time(), instances = {}, remotes = {}, prompts = {}, ui = {},
+    player = nil, counts = {},
   }
   local n = 0
   local parts = 0
 
   local function add(inst, depth)
-    if n >= CONFIG.max_instances then return false end
+    if n >= CONFIG.max_instances then return end
     local cls = inst.ClassName
-    local rec = {
-      path = path_of(inst),
-      class = cls,
-      name = safe_get(inst, 'Name'),
-      depth = depth,
-    }
+    local rec = { path = path_of(inst), class = cls, name = safe_get(inst, 'Name'), depth = depth }
     if inst:IsA('BasePart') then
-      if parts >= CONFIG.max_parts then return true end
+      if parts >= CONFIG.max_parts then
+        out.instances[#out.instances + 1] = { path = rec.path, class = cls, name = rec.name, depth = depth, skipped = 'part_cap' }
+        return
+      end
       parts = parts + 1
       rec.pos = pos_of(inst)
       rec.anchored = safe_get(inst, 'Anchored')
@@ -182,12 +212,11 @@ local function collect()
     end
     out.instances[#out.instances + 1] = rec
     n = n + 1
-    if depth >= CONFIG.max_depth then return true end
+    if depth >= CONFIG.max_depth then return end
     local ok, kids = pcall(function() return inst:GetChildren() end)
     if ok then
       for _, k in ipairs(kids) do add(k, depth + 1) end
     end
-    return true
   end
 
   local svc_names = {
@@ -196,9 +225,7 @@ local function collect()
   }
   for _, name in ipairs(svc_names) do
     local ok, svc = pcall(function() return game:GetService(name) end)
-    if ok and svc then
-      add(svc, 0)
-    end
+    if ok and svc then add(svc, 0) end
   end
 
   local ok, players = pcall(function() return game:GetService('Players') end)
@@ -209,7 +236,6 @@ local function collect()
         name = safe_get(lp, 'Name'),
         display_name = safe_get(lp, 'DisplayName'),
         user_id = safe_get(lp, 'UserId'),
-        team = nil,
       }
       local okt, team = pcall(function() return lp.Team and lp.Team.Name end)
       if okt then rec.team = team end
@@ -231,84 +257,175 @@ local function collect()
   end
 
   out.counts = { instances = n, parts = parts, prompts = #out.prompts, remotes = #out.remotes, ui = #out.ui }
+  stats.instances, stats.prompts, stats.remotes, stats.ui = n, #out.prompts, #out.remotes, #out.ui
+  stats.last_dump = os.time()
   return out
+end
+
+local function dump()
+  local d = collect()
+  local ok, err = post('/ingest', d)
+  if ok then log(("dump sent: %d inst, %d prompts, %d remotes, %d ui"):format(
+    d.counts.instances, d.counts.prompts, d.counts.remotes, d.counts.ui))
+  else log("dump post failed: " .. tostring(err)) end
+  return d
 end
 
 -- ---------------------------------------------------------------- remote spy
 local spy_queue = {}
-local spy_running = false
-local spy_conns = {}
+local spy_installed = false
+local spy_enabled = CONFIG.spy
 
-local function push_event(ev)
-  spy_queue[#spy_queue + 1] = ev
-end
-
-local function start_spy()
-  if spy_running then return end
-  spy_running = true
-  local ok, err = pcall(function()
+local function install_spy()
+  if spy_installed or not hookmetamethod then return end
+  spy_installed = true
+  local ok = pcall(function()
     local oldNamecall
     oldNamecall = hookmetamethod(game, '__namecall', function(self, ...)
-      local method = getnamecallmethod()
-      if method == 'FireServer' or method == 'InvokeServer' then
-        local args = table.pack(...)
-        local ok2, serialized = pcall(function()
+      if spy_enabled then
+        local method = getnamecallmethod()
+        if method == 'FireServer' or method == 'InvokeServer' then
+          local args = table.pack(...)
           local list = {}
           for i = 1, args.n do list[i] = args[i] end
-          return list
-        end)
-        push_event({
-          ts = os.time(),
-          kind = 'remote',
-          method = method,
-          path = path_of(self),
-          class = self.ClassName,
-          args = ok2 and serialized or {},
-        })
-      elseif method == 'Fire' and self:IsA('ProximityPrompt') then
-        push_event({ ts = os.time(), kind = 'prompt', path = path_of(self), args = {} })
+          spy_queue[#spy_queue + 1] = {
+            ts = os.time(), kind = 'remote', method = method,
+            path = path_of(self), class = self.ClassName, args = list,
+          }
+          stats.events = stats.events + 1
+        elseif method == 'Fire' and self:IsA('ProximityPrompt') then
+          spy_queue[#spy_queue + 1] = { ts = os.time(), kind = 'prompt', path = path_of(self) }
+          stats.events = stats.events + 1
+        end
       end
       return oldNamecall(self, ...)
     end)
-    spy_conns[#spy_conns + 1] = oldNamecall
   end)
-  if not ok then spy_running = false end
+  if not ok then spy_installed = false end
 end
 
 local function flush_events()
   if #spy_queue == 0 then return end
   local batch = spy_queue
   spy_queue = {}
-  post(CONFIG.events_endpoint, { ts = os.time(), events = batch })
+  post('/events', { ts = os.time(), events = batch })
 end
 
-local function loop()
-  if CONFIG.spy then pcall(start_spy) end
-  pcall(function() post(CONFIG.endpoint, collect()) end)
-  local ok, task_mod = pcall(function() return task end)
-  if ok and task_mod and task_mod.spawn then
-    task_mod.spawn(function()
-      while true do
-        task_mod.wait(CONFIG.flush_every)
-        pcall(flush_events)
-      end
-    end)
+-- ---------------------------------------------------------------- commands
+local last_command_id = 0
+local function command_result(id, ok, result)
+  post('/result', { id = id, ok = ok, result = tostring(result or ''):sub(1, 4000), ts = os.time() })
+end
+
+local function execute_command(cmd)
+  local kind = cmd.kind
+  if kind == 'dump' then
+    dump()
+    command_result(cmd.id, true, 'dump sent')
+  elseif kind == 'fire' or kind == 'invoke' then
+    local inst = resolve_path(cmd.path)
+    if not inst then
+      command_result(cmd.id, false, 'instance not found: ' .. tostring(cmd.path))
+      return
+    end
+    local method = cmd.method
+    if not method then
+      method = (kind == 'invoke') and 'InvokeServer' or 'FireServer'
+    end
+    if type(inst[method]) ~= 'function' then
+      command_result(cmd.id, false, 'method not callable: ' .. tostring(method))
+      return
+    end
+    local args = cmd.args or {}
+    local ok, res = pcall(function() return inst[method](inst, table.unpack(args)) end)
+    command_result(cmd.id, ok, ok and ('ok: ' .. encode(res)) or ('error: ' .. tostring(res)))
+    log(("cmd #%d %s %s -> %s"):format(cmd.id, method, tostring(cmd.path), ok and 'ok' or 'error'))
+  elseif kind == 'exec' then
+    local fn, lerr = loadstring(cmd.code or '')
+    if not fn then
+      command_result(cmd.id, false, 'loadstring failed: ' .. tostring(lerr))
+      return
+    end
+    local ok, res = pcall(fn)
+    command_result(cmd.id, ok, ok and encode(res) or tostring(res))
+    log(("cmd #%d exec -> %s"):format(cmd.id, ok and 'ok' or 'error'))
+  elseif kind == 'set' then
+    for k, v in pairs(cmd.config or {}) do CONFIG[k] = v end
+    command_result(cmd.id, true, 'config updated')
+  else
+    command_result(cmd.id, false, 'unknown command kind: ' .. tostring(kind))
   end
 end
 
--- Public API for the console
-_G.RB_DUMP = function()
-  local d = collect()
-  post(CONFIG.endpoint, d)
-  return d
+local function poll_commands()
+  if not CONFIG.commands then return end
+  local body = http_request(CONFIG.base .. '/commands?since=' .. tostring(last_command_id), 'GET')
+  if type(body) ~= 'string' or body == '' then return end
+  local chunk = loadstring(body)
+  local ok, data = pcall(chunk or function() return nil end)
+  if not ok or type(data) ~= 'table' then return end
+  last_command_id = tonumber(data.last) or last_command_id
+  for _, cmd in ipairs(data.commands or {}) do
+    pcall(execute_command, cmd)
+  end
 end
-_G.RB_SPY_START = start_spy
+
+-- ---------------------------------------------------------------- UI file
+local function load_ui()
+  local src
+  if _G.RB_UI_SOURCE then src = _G.RB_UI_SOURCE
+  else
+    local base = CONFIG.ui_url or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/ui.lua"
+    local ok, res = pcall(function() return game:HttpGet(base, true) end)
+    if ok then src = res end
+  end
+  if type(src) == 'string' and #src > 0 and loadstring then
+    local ok, err = pcall(function() loadstring(src)() end)
+    if not ok then log("ui error: " .. tostring(err)) end
+  end
+end
+
+-- ---------------------------------------------------------------- public API
+_G.RB = {
+  config = CONFIG,
+  logs = logs,
+  stats = stats,
+  log = log,
+  dump = dump,
+  spy_start = function()
+    spy_enabled = true; CONFIG.spy = true; install_spy()
+  end,
+  spy_stop = function()
+    spy_enabled = false; CONFIG.spy = false
+  end,
+  spy_state = function() return spy_enabled end,
+  flush = flush_events,
+  execute = execute_command,
+  poll = poll_commands,
+}
+_G.RB_DUMP = dump
 _G.RB_FLUSH = flush_events
+_G.RB_UI_DESTROY = _G.RB_UI_DESTROY
 
-if task and task.spawn then
-  task.spawn(loop)
-else
-  spawn(loop)
-end
+install_spy()
+dump()
 
-return { dump = _G.RB_DUMP, spy_start = start_spy }
+task.defer(function()
+  while true do
+    task.wait(CONFIG.flush_every)
+    pcall(flush_events)
+  end
+end)
+
+task.defer(function()
+  while true do
+    task.wait(CONFIG.command_poll)
+    pcall(poll_commands)
+    if CONFIG.dump_every and CONFIG.dump_every > 0 and (os.time() - stats.last_dump) >= CONFIG.dump_every then
+      pcall(dump)
+    end
+  end
+end)
+
+load_ui()
+log("bridge ready")
