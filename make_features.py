@@ -2830,7 +2830,15 @@ local function stationModel(prefix)
   end
   return best
 end
-local HOT_FOR = { CopperOre = "HotCopperOre", IronIngot = "HotIronOre", IronOre = "HotIronOre", SteelOre = "HotSteel", CopperIngot = "HotCopperOre", SteelIngot = "HotSteel" }
+local HOT_FOR = { CopperOre = "HotCopperOre", IronOre = "HotIronOre", SteelOre = "HotSteel", CopperIngot = "HotCopperOre", IronIngot = "HotIronOre", SteelIngot = "HotSteel" }
+local function waitPromptEnabled(pr, holdKey, tries)
+  for _ = 1, (tries or 10) do
+    if pr and pr.Enabled then return true end
+    if holdKey then pcall(function() Gather:FireServer("hold", holdKey) end) end
+    task.wait(0.15)
+  end
+  return pr ~= nil and pr.Enabled == true
+end
 local function smeltIngot(oreKey, ingotKey)
   local hotKey = HOT_FOR[oreKey] or (ingotKey == "IronIngot" and "HotIronOre") or (ingotKey == "CopperIngot" and "HotCopperOre") or "HotSteel"
   local fl = forgeList()
@@ -2844,46 +2852,51 @@ local function smeltIngot(oreKey, ingotKey)
     if ab ~= nil and ab ~= plr.UserId then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: anvil busy at " .. fo.model.Name .. " - next forge") end
     else
-      -- hold ore for smelting
+      -- SMELT: hold ore, wait for Smelt prompt Enabled, fire, wait for Hot ore
       pcall(function() Gather:FireServer("hold", oreKey) end)
-      task.wait(0.15)
+      task.wait(0.2)
       if fo.smelt then
-        standAtPrompt(fo.smelt, 4)
+        standAtPrompt(fo.smelt, 2.5)
         task.wait(0.15)
-        firePromptRaw(fo.smelt)
-        if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. fo.model.Name .. ")") end
-        -- wait for hot ore to appear in inventory (up to 4s)
-        local w0 = os.clock()
-        while os.clock() - w0 < 4 and (invCount(hotKey) or 0) <= 0 and (invCount(ingotKey) or 0) <= 0 do task.wait(0.25) end
+        for smT = 1, 2 do
+          if (invCount(hotKey) or 0) > 0 or (invCount(ingotKey) or 0) > 0 then break end
+          local en = waitPromptEnabled(fo.smelt, oreKey, 8)
+          if en then
+            firePromptRaw(fo.smelt)
+            if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. fo.model.Name .. ") try " .. tostring(smT)) end
+          else
+            if type(_G.RB.log) == "function" then _G.RB.log("gear: Smelt prompt disabled (held=" .. tostring(plr.Character and plr.Character:GetAttribute("Held")) .. ") at " .. fo.model.Name) end
+            pcall(function() Gather:FireServer("hold", oreKey) end)
+          end
+          local w0 = os.clock()
+          while os.clock() - w0 < 3.2 and (invCount(hotKey) or 0) <= 0 and (invCount(ingotKey) or 0) <= 0 do task.wait(0.2) end
+        end
       end
       if (invCount(ingotKey) or 0) > 0 then return true end
       if (invCount(hotKey) or 0) > 0 then
         if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt produced " .. tostring(hotKey)) end
-        -- select hot ore in hand for the anvil prompt
         pcall(function() Gather:FireServer("hold", hotKey) end)
         task.wait(0.2)
         if fo.hammer then
-          standAtPrompt(fo.hammer, 3.5)
-          task.wait(0.2)
+          standAtPrompt(fo.hammer, 2.5)
+          task.wait(0.15)
+          local hen = waitPromptEnabled(fo.hammer, hotKey, 8)
+          if not hen and type(_G.RB.log) == "function" then _G.RB.log("gear: Hammer prompt disabled at " .. fo.model.Name) end
           local hitsNeeded = 4
           pcall(function()
             local BP = require(RS.Shared:WaitForChild("BuildPlans"))
             if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
           end)
           for k = 1, hitsNeeded + 8 do
+            if fo.hammer.Enabled == false then pcall(function() Gather:FireServer("hold", hotKey) end) task.wait(0.15) end
             firePromptRaw(fo.hammer)
             task.wait(0.42)
             if (invCount(ingotKey) or 0) > 0 then
               if type(_G.RB.log) == "function" then _G.RB.log("gear: hammered " .. tostring(hotKey) .. " -> " .. tostring(ingotKey)) end
               return true
             end
-            local ah = fo.model:GetAttribute("AnvilHits")
-            if ah and tonumber(ah) >= hitsNeeded + 2 then
-              -- re-hold hot ore and retry a few more
-              pcall(function() Gather:FireServer("hold", hotKey) end)
-              task.wait(0.15)
-            end
           end
+          if type(_G.RB.log) == "function" then _G.RB.log("gear: hammering " .. tostring(hotKey) .. " gave no ingot (anvil busy?)") end
         end
       end
       if (invCount(ingotKey) or 0) > 0 then return true end
