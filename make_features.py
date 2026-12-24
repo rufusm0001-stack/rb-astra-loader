@@ -2501,6 +2501,7 @@ local function hasItem(key)
   end
   return false
 end
+local tpTo
 local function upgradeStation(station)
   local r = root()
   if not r then return false end
@@ -2545,7 +2546,7 @@ local function realBuilding(m)
   if m:GetAttribute("FinishedBy") == nil and m:GetAttribute("HP") == nil then return false end
   return true
 end
-local function tpTo(prefix)
+tpTo = function(prefix)
   local r = root()
   if not r then return nil end
   local folder = workspace:FindFirstChild("Buildings") or workspace
