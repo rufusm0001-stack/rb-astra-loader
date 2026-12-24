@@ -114,9 +114,10 @@ local function travelTo(dest, speed)
       local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
       local targetY = gy and (gy + 3) or cur.Y
       local ny = cur.Y + (targetY - cur.Y) * 0.35
-      if ny > cur.Y + 1.5 then ny = cur.Y + 1.5 elseif ny < cur.Y - 1.5 then ny = cur.Y - 1.5 end
+      if ny > cur.Y + 1.2 then ny = cur.Y + 1.2 elseif ny < cur.Y - 1.2 then ny = cur.Y - 1.2 end
       newPos = Vector3.new(newPos.X, ny, newPos.Z)
       pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
+      pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
       task.wait()
       local after = hrp()
       if after then
@@ -203,9 +204,9 @@ local function waitCollect(pos, timeout)
     if drops then
       for _, d in ipairs(drops:GetChildren()) do
         local part = partOf(d)
-        if part then
+        if part and (part.Position - pos).Magnitude < 90 then
           local dd = (part.Position - root.Position).Magnitude
-          if dd < 150 and dd < bestd then bestd, target = dd, part end
+          if dd < bestd then bestd, target = dd, part end
         end
       end
     end
@@ -241,7 +242,13 @@ local function collectNear(root, radius, maxN)
   end
   return n
 end
+-- cancel other movers / previous instance so toggling never double-runs
+for _, tn in ipairs({ "RB_T_farm_gather", "RB_T_gear_auto", "RB_T_farm_drops", "RB_T_farm_prompts", "RB_T_build_feed", "RB_T_build_place", "RB_T_build_upgrade" }) do
+  local t = _G[tn]
+  if t then pcall(task.cancel, t); _G[tn] = nil; _G.RB_CFG_GEARAUTO_ON = false end
+end
 _G.RB_CFG_GATHER_ON = true
+if type(_G.RB.log) == "function" then _G.RB.log("auto gather: started (other movers cancelled)") end
 _G.RB_T_farm_gather = task.spawn(function()
   local lastId, lastPos = nil, nil
   while true do
@@ -1774,9 +1781,10 @@ local function travelToPos(dest)
       local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
       local targetY = gy and (gy + 3) or cur.Y
       local ny = cur.Y + (targetY - cur.Y) * 0.35
-      if ny > cur.Y + 1.5 then ny = cur.Y + 1.5 elseif ny < cur.Y - 1.5 then ny = cur.Y - 1.5 end
+      if ny > cur.Y + 1.2 then ny = cur.Y + 1.2 elseif ny < cur.Y - 1.2 then ny = cur.Y - 1.2 end
       newPos = Vector3.new(newPos.X, ny, newPos.Z)
       pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
+      pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
       task.wait()
       local after = root()
       if after then
@@ -2086,7 +2094,13 @@ end)
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
     onEnable=GEAR_TIERS_CODE + r"""
+for _, tn in ipairs({ "RB_T_gear_auto", "RB_T_farm_gather", "RB_T_farm_drops", "RB_T_farm_prompts", "RB_T_build_feed", "RB_T_build_place", "RB_T_build_upgrade" }) do
+  local t = _G[tn]
+  if t then pcall(task.cancel, t); _G[tn] = nil end
+end
+_G.RB_CFG_GATHER_ON = false
 _G.RB_CFG_GEARAUTO_ON = true
+if type(_G.RB.log) == "function" then _G.RB.log("gear auto: started (other movers cancelled)") end
 _G.RB_T_gear_auto = task.spawn(function()
   local t = tierKey()
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
