@@ -84,7 +84,7 @@ local function travelTo(dest, speed)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.FilterDescendantsInstances = { plr.Character }
-        local hit = workspace:Raycast(newPos + Vector3.new(0, 30, 0), Vector3.new(0, -80, 0), params)
+        local hit = workspace:Raycast(Vector3.new(newPos.X, cur.Y + 5, newPos.Z), Vector3.new(0, -25, 0), params)
         if hit then gy = hit.Position.Y + 3 end
       end)
       newPos = Vector3.new(newPos.X, gy or cur.Y, newPos.Z)
@@ -459,9 +459,23 @@ local function findAimTarget(me)
       if d < bestd then bestd, best = d, pr end
     end
   end
+  local cam2 = workspace.CurrentCamera
+  local fovR = (tonumber(_G.RB_CFG_FOV_SIZE) or 250) / 2
+  local vs = cam2 and cam2.ViewportSize
+  local cx0, cy0 = vs and vs.X / 2 or 0, vs and vs.Y / 2 or 0
+  local function inFov(pos)
+    if not cam2 then return true end
+    local sp = cam2:WorldToViewportPoint(pos)
+    if sp.Z <= 0 then return false end
+    local dx, dy = sp.X - cx0, sp.Y - cy0
+    return (dx * dx + dy * dy) <= fovR * fovR
+  end
   if mode == "Players" or mode == "Both" then
     for _, p in ipairs(plrs:GetPlayers()) do
-      if p ~= plr and p.Character then consider(p.Character) end
+      if p ~= plr and p.Character then
+        local pr0 = p.Character:FindFirstChild("HumanoidRootPart")
+        if pr0 and inFov(pr0.Position) then consider(p.Character) end
+      end
     end
   end
   if mode == "Animals" or mode == "Both" then
@@ -469,7 +483,10 @@ local function findAimTarget(me)
       local folder = workspace:FindFirstChild(nm)
       if folder then
         for _, m in ipairs(folder:GetDescendants()) do
-          if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") then consider(m) end
+          if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") then
+            local pr0 = m:FindFirstChild("HumanoidRootPart")
+            if pr0 and inFov(pr0.Position) then consider(m) end
+          end
         end
       end
     end
@@ -1100,6 +1117,31 @@ add(id="traits_slot3", type="dropdown", tab="TRAITS", label="Trait goal 3  (Igno
     options=["Ignore", "Rare", "Epic", "Legendary", "Mythic"],
     onChange=r"_G.RB_CFG_SLOT3 = _G.RB_LAST_VALUE")
 
+add(id="traits_faction", type="dropdown", tab="TRAITS", label="Faction to pick after reroll",
+    description="Auto = current nation (waits spawn cooldown; falls back to an open faction if full)", default="Auto (my nation)",
+    options=["Auto (my nation)", "Wazzan's", "himdelers", "KORKO GREAT EMPIRE", "Viltrumite"],
+    onChange=r"_G.RB_CFG_FACTION = _G.RB_LAST_VALUE")
+
+add(id="traits_faction_refresh", type="button", tab="TRAITS", label="Refresh faction list (live nations)",
+    onClick=r"""
+local RS = game:GetService("ReplicatedStorage")
+local nf = RS:FindFirstChild("Nations") or workspace:FindFirstChild("Nations")
+local list = {}
+if nf then
+  for _, n in ipairs(nf:GetChildren()) do
+    list[#list + 1] = { id = tonumber(n.Name) or 999, name = tostring(n:GetAttribute("Name") or n.Name) }
+  end
+end
+table.sort(list, function(a, b) return a.id < b.id end)
+local opts = { "Auto (my nation)" }
+for _, x in ipairs(list) do opts[#opts + 1] = x.name end
+for _, f in ipairs(_G.RB_FEATURES or {}) do
+  if f.id == "traits_faction" then f.options = opts end
+end
+if type(_G.RB_UI_REBUILD) == "function" then pcall(_G.RB_UI_REBUILD) end
+if type(_G.RB.log) == "function" then _G.RB.log("factions: " .. table.concat(opts, ", ")) end
+""")
+
 add(id="traits_reroll", type="toggle", tab="TRAITS", label="Auto reroll life until trait goals pass",
     description="Checks the 3 trait goals against the spin traits of the life; else Respawn -> ENTER -> repeat", default=False,
     onEnable=r"""
@@ -1190,102 +1232,132 @@ _G.RB_T_traits_reroll = task.spawn(function()
       task.wait(2.5)
     else
       waitSpawnTimer()
-      local function inGame() return plr.Character ~= nil and not plr:GetAttribute("InMenu") end
       local function norm(s) return string.upper((string.gsub(tostring(s or ""), "%s+", ""))) end
+      local function inGame() return plr.Character ~= nil and not plr:GetAttribute("InMenu") end
       local function menuGui()
         local pg = plr:FindFirstChild("PlayerGui")
         return pg and pg:FindFirstChild("MainMenu")
       end
-      local function findBtn(txt)
+      local function findBtn(txt, visibleOnly)
         local mm = menuGui(); if not mm then return nil end
         local w = norm(txt)
         for _, d in ipairs(mm:GetDescendants()) do
-          if d:IsA("TextButton") and d.Visible and norm(d.Text) == w then return d end
+          if d:IsA("TextButton") and ((not visibleOnly) or d.Visible) and norm(d.Text) == w then return d end
         end
-      end
-      local function findBtnContains(txt)
-        local mm = menuGui(); if not mm then return nil end
-        local w = norm(txt)
-        for _, d in ipairs(mm:GetDescendants()) do
-          if d:IsA("TextButton") and d.Visible and #norm(d.Text) > 0 and string.find(norm(d.Text), w, 1, true) then return d end
-        end
-      end
-      local function findSeat(nname)
-        local mm = menuGui(); if not mm then return nil end
-        local w = norm(nname or "")
-        if w ~= "" then
-          for _, d in ipairs(mm:GetDescendants()) do
-            if d:IsA("TextButton") and d.Visible then
-              for _, lab in ipairs(d:GetDescendants()) do
-                if lab:IsA("TextLabel") and norm(lab.Text) == w then return d end
-              end
-              if norm(d.Text) == w then return d end
-            end
-          end
-        end
-        return nil
-      end
-      local function seatByIndex(nation)
-        local mm = menuGui(); if not mm or not nation then return nil end
-        local list = {}
-        for _, d in ipairs(mm:GetDescendants()) do
-          if d:IsA("TextButton") and d.Visible and d.Size and d.Size.X.Offset == 205 and d.Size.Y.Offset == 330 then
-            list[#list + 1] = d
-          end
-        end
-        table.sort(list, function(a, b) return a.AbsolutePosition.X < b.AbsolutePosition.X end)
-        return list[nation]
-      end
-      local function nationInfo()
-        local nation = tonumber(plr:GetAttribute("Nation"))
-        if not nation then return nil, nil end
-        local nf = game:GetService("ReplicatedStorage"):FindFirstChild("Nations") or workspace:FindFirstChild("Nations")
-        local n = nf and nf:FindFirstChild(tostring(nation))
-        return nation, n and tostring(n:GetAttribute("Name") or "") or nil
       end
       local function clickEl(el)
         if not el then return false end
         pcall(function() firesignal(el.Activated) end)
         return true
       end
-      local function tryEnterViaUI()
-        local nation, nname = nationInfo()
-        local eb = findBtn("ENTER")
-        if not eb then
-          local pb = findBtn("PLAY")
-          if pb then clickEl(pb) task.wait(0.9) end
+      local nationsFolder = game:GetService("ReplicatedStorage"):FindFirstChild("Nations") or workspace:FindFirstChild("Nations")
+      local nationNames = {}
+      if nationsFolder then
+        for _, n in ipairs(nationsFolder:GetChildren()) do
+          local id = tonumber(n.Name)
+          if id then nationNames[id] = tostring(n:GetAttribute("Name") or n.Name) end
         end
-        local nation2 = nationInfo()
-        local seat = nil
-        if nname then seat = findSeat(nname) end
-        if not seat then seat = seatByIndex(nation or nation2) end
-        if seat then clickEl(seat) task.wait(0.4) end
-        eb = findBtn("ENTER") or findBtnContains("ENTER")
-        if eb then clickEl(eb) end
-        for _ = 1, 16 do if inGame() then break end task.wait(0.5) end
+      end
+      local function nationIdByName(name)
+        local w = norm(name)
+        for id, nm in pairs(nationNames) do if norm(nm) == w then return id end end
+      end
+      local function seatCards()
+        local mm = menuGui(); if not mm then return {} end
+        local list = {}
+        for _, d in ipairs(mm:GetDescendants()) do
+          if d:IsA("TextButton") and d.Size and d.Size.X.Offset == 205 and d.Size.Y.Offset == 330 then
+            local texts = {}
+            for _, lab in ipairs(d:GetDescendants()) do
+              if lab:IsA("TextLabel") then
+                local t = string.gsub(tostring(lab.Text or ""), "%s+", " ")
+                if #t > 0 then texts[#texts + 1] = t end
+              end
+            end
+            list[#list + 1] = { b = d, texts = texts, x = d.AbsolutePosition.X }
+          end
+        end
+        table.sort(list, function(a, b) return a.x < b.x end)
+        return list
+      end
+      local function cardNation(s)
+        for _, t in ipairs(s.texts) do
+          local u = norm(t)
+          for id, nm in pairs(nationNames) do if norm(nm) == u then return id end end
+        end
+      end
+      local function cardStatus(s)
+        local st = ""
+        for _, t in ipairs(s.texts) do
+          local l = string.lower(t)
+          if string.find(l, "seat") or string.find(l, "open to you") then st = t end
+        end
+        return st
+      end
+      local function desiredNation()
+        local sel = tostring(_G.RB_CFG_FACTION or "Auto (my nation)")
+        if string.find(string.lower(sel), "auto") then return tonumber(plr:GetAttribute("Nation")) or 1 end
+        return nationIdByName(sel) or tonumber(plr:GetAttribute("Nation")) or 1
+      end
+      local function pickSeat(cards, prefId)
+        local chosen
+        for _, s in ipairs(cards) do if cardNation(s) == prefId then chosen = s break end end
+        local isAuto = string.find(string.lower(tostring(_G.RB_CFG_FACTION or "auto")), "auto") ~= nil
+        if chosen and string.find(string.lower(cardStatus(chosen)), "no seats") then chosen = nil end
+        if not chosen and isAuto then
+          for _, s in ipairs(cards) do
+            if string.find(string.lower(cardStatus(s)), "seats open") then chosen = s break end
+          end
+        end
+        if not chosen then
+          for _, s in ipairs(cards) do
+            if string.find(string.lower(cardStatus(s)), "seats open") then chosen = s break end
+          end
+        end
+        if not chosen then chosen = cards[prefId] or cards[1] end
+        return chosen
+      end
+      local function tryEnterViaUI()
+        for attempt = 1, 6 do
+          if inGame() then return true end
+          local play = findBtn("PLAY", true)
+          if play then clickEl(play) task.wait(0.9) end
+          local cards = seatCards()
+          if #cards > 0 then
+            local chosen = pickSeat(cards, desiredNation())
+            local st = chosen and cardStatus(chosen) or ""
+            local low = string.lower(st)
+            if string.find(low, "open to you in") then
+              local secs = tonumber(string.match(st, "(%d+)%s*s")) or 20
+              if type(_G.RB.log) == "function" then _G.RB.log("reroll: waiting " .. tostring(secs) .. "s for faction seat") end
+              task.wait(secs + 1.5)
+              local play2 = findBtn("PLAY", true)
+              if play2 then clickEl(play2) task.wait(0.8) end
+              cards = seatCards()
+              chosen = pickSeat(cards, desiredNation())
+            end
+            if chosen then
+              clickEl(chosen.b)
+              task.wait(0.7)
+            end
+            local eb = findBtn("ENTER", true) or findBtn("ENTER", false)
+            if eb then clickEl(eb) end
+            for _ = 1, 18 do if inGame() then break end task.wait(0.5) end
+            if inGame() then return true end
+          else
+            task.wait(0.6)
+          end
+        end
         return inGame()
       end
       if not tryEnterViaUI() then
-        -- second attempt: reopen picker then select seat and ENTER
-        local pb = findBtn("PLAY")
-        if pb then clickEl(pb) task.wait(0.8) end
-        local nation, nname = nationInfo()
-        local seat = nil
-        if nname then seat = findSeat(nname) end
-        if not seat then seat = seatByIndex(nation) end
-        if seat then clickEl(seat) task.wait(0.4) end
-        local eb = findBtn("ENTER") or findBtnContains("ENTER")
-        if eb then clickEl(eb) end
-        for _ = 1, 10 do if inGame() then break end task.wait(0.5) end
-      end
-      if not inGame() then
-        local nation, nname = nationInfo()
+        local nation = desiredNation()
         local gender = tostring(plr:GetAttribute("Gender") or "Boy")
-        if type(_G.RB.log) == "function" then _G.RB.log("reroll: UI enter failed, remote fallback nation=" .. tostring(nation) .. " name=" .. tostring(nname)) end
+        if type(_G.RB.log) == "function" then _G.RB.log("reroll: UI enter failed, remote fallback nation=" .. tostring(nation)) end
         pcall(function() Remotes:WaitForChild("Analytics"):FireServer("play") end)
         task.wait(0.3)
-        if nation then pcall(function() Remotes:WaitForChild("PickNation"):FireServer(nation, "", gender) end) end
-        for _ = 1, 10 do if inGame() then break end task.wait(0.5) end
+        pcall(function() Remotes:WaitForChild("PickNation"):FireServer(nation, "", gender) end)
+        for _ = 1, 12 do if inGame() then break end task.wait(0.5) end
       end
       task.wait(1)
     end
@@ -1397,7 +1469,7 @@ local function travelToPos(dest)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.FilterDescendantsInstances = { plr.Character }
-        local hit = workspace:Raycast(newPos + Vector3.new(0, 30, 0), Vector3.new(0, -80, 0), params)
+        local hit = workspace:Raycast(Vector3.new(newPos.X, cur.Y + 5, newPos.Z), Vector3.new(0, -25, 0), params)
         if hit then gy = hit.Position.Y + 3 end
       end)
       newPos = Vector3.new(newPos.X, gy or cur.Y, newPos.Z)
@@ -1773,40 +1845,51 @@ local function tpBuilding(prefix, folderName)
 end
 """
 
+sect("TELEPORT", "Planets")
+PLANET_OPTIONS = [
+    "1: Wazzan's", "2: himdelers", "3: KORKO GREAT EMPIRE", "4: Viltrumite",
+    "5: Resource 2500", "6: Resource 3000", "7: Deadly 1800", "8: Resource 3000",
+    "9: Deadly 1800", "10: Deadly 3000", "11: Deadly 1500",
+]
+add(id="tp_planet_sel", type="dropdown", tab="TELEPORT", label="Planet to teleport to",
+    description="Direct teleport (long distance) to the planet surface", default=PLANET_OPTIONS[0],
+    options=PLANET_OPTIONS, onChange=r"_G.RB_CFG_PLANET = _G.RB_LAST_VALUE")
+add(id="tp_planet_go", type="button", tab="TELEPORT", label="Teleport: selected planet (direct)",
+    onClick=COMMON + r"""
+local sel = tostring(_G.RB_CFG_PLANET or "1")
+local idx = tonumber(string.match(sel, "^(%d+)")) or 1
+local Planet = require(game:GetService("ReplicatedStorage").Shared.Planet)
+local p = Planet.list and Planet.list[idx]
+if not p then
+  if type(_G.RB.log) == "function" then _G.RB.log("planet: invalid index " .. tostring(idx)) end
+  return
+end
+local r = hrp()
+if not r then return end
+local dir = p.spawn
+if typeof(dir) ~= "Vector3" then dir = Vector3.new(0, 1, 0) end
+if dir.Magnitude < 0.001 then dir = Vector3.new(0, 1, 0) end
+dir = dir.Unit
+local target = p.center + dir * (p.radius + 6)
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = { plr.Character }
+local hit = workspace:Raycast(target + dir * 200, -dir * 500, params)
+local finalPos = hit and (hit.Position + dir * 4) or (target + dir * 4)
+r.CFrame = CFrame.new(finalPos)
+if type(_G.RB.log) == "function" then _G.RB.log("planet: tp " .. sel .. " -> " .. tostring(finalPos)) end
+""")
+
 sect("TELEPORT", "Buildings")
 for fid, label, prefix, folder in [
-    ("tp_job", "Job Board", "jobboard", "Buildings"),
     ("tp_craft", "Crafting Table", "craftingtable", "Buildings"),
     ("tp_btable", "Building Table", "buildingtable", "Buildings"),
     ("tp_forge", "Forge", "forge", "Buildings"),
     ("tp_blacksmith", "Blacksmith", "blacksmith", "Buildings"),
-    ("tp_campfire", "Campfire", "campfire", "Buildings"),
-    ("tp_shipyard", "Shipyard", "shipyard", "Buildings"),
     ("tp_townhall", "Town Hall", "townhall", "TownHalls"),
 ]:
     add(id=fid, type="button", tab="TELEPORT", label="Teleport: " + label,
         onClick=TP_FUNCTION + 'tpBuilding("%s", "%s")\n' % (prefix, folder))
-
-sect("TELEPORT", "Coordinates")
-add(id="tp_job_coord", type="button", tab="TELEPORT", label="Teleport: Job Board coords",
-    onClick=TP_FUNCTION + "teleportToPos(Vector3.new(-14968, 27504, -15646))\n")
-add(id="tp_craft_coord", type="button", tab="TELEPORT", label="Teleport: Crafting Table coords",
-    onClick=TP_FUNCTION + "teleportToPos(Vector3.new(-14033, 26476, -15254))\n")
-add(id="tp_drop_any", type="button", tab="TELEPORT", label="Teleport: nearest drop (any)",
-    onClick=COMMON + r"""
-local h = hrp(); local drops = workspace:FindFirstChild("Drops")
-if h and drops then
-  local best, bestd = nil, 1e9
-  for _, d in ipairs(drops:GetChildren()) do
-    local part = partOf(d)
-    if part then
-      local dist = (part.Position - h.Position).Magnitude
-      if dist < bestd then bestd, best = dist, part end
-    end
-  end
-  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end
-end
-""")
 
 # ------------------------------------------------------------------ ESP
 ESP_COMMON = r"""
@@ -1863,7 +1946,7 @@ end
 _G.RB_ESP_PLAYERS = nil
 local gui = _G.RB_ESP_PLAYERS
 if not gui or not gui.Parent then
-  gui = Instance.new("ScreenGui"); gui.Name = "RB_PlayerESP"; gui.ResetOnSpawn = false
+  gui = Instance.new("ScreenGui"); gui.Name = "RB_PlayerESP"; gui.ResetOnSpawn = false; gui.IgnoreGuiInset = true
   gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
   _G.RB_ESP_PLAYERS = gui
 end
@@ -1938,14 +2021,15 @@ _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(functi
             n = n + 1
             local it = slots[n]
             if not it then it = makeSlot(); slots[n] = it end
-            local color = espColor(p.Name)
+            local color = Color3.fromRGB(130, 205, 255)
+            if _G.RB_CFG_ESP_RAINBOW then color = espColor(nil) end
             local w, bh = maxX - minX, maxY - minY
             it.holder.Visible = true
             it.holder.Position = UDim2.new(0, minX, 0, minY)
             it.holder.Size = UDim2.fromOffset(w, bh)
             it.fill.BackgroundTransparency = fillT
             it.st.Color = color
-            it.tag.TextColor3 = color
+            it.tag.TextColor3 = Color3.fromRGB(255, 255, 255)
             it.tag.Text = string.format("%s %d [%d]", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(dist + 0.5))
             local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)
             it.bar.Size = UDim2.new(1, 0, ratio, 0)
@@ -1985,13 +2069,8 @@ local function makeSlot()
   local bb = Instance.new("BillboardGui"); bb.AlwaysOnTop = true; bb.Size = UDim2.fromOffset(120, 18)
   bb.StudsOffset = Vector3.new(0, 2, 0); bb.Enabled = false; bb.Parent = gui
   local lab = Instance.new("TextLabel"); lab.BackgroundTransparency = 1; lab.Size = UDim2.fromScale(1, 1)
-  lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextStrokeTransparency = 0.25; lab.Parent = bb
-  local box = Instance.new("BillboardGui"); box.AlwaysOnTop = true; box.Size = UDim2.fromOffset(36, 36)
-  box.StudsOffset = Vector3.new(0, 1, 0); box.Enabled = false; box.Parent = gui
-  local bf = Instance.new("Frame"); bf.AnchorPoint = Vector2.new(0.5, 0.5); bf.Position = UDim2.fromScale(0.5, 0.5)
-  bf.Size = UDim2.fromScale(1, 1); bf.BackgroundTransparency = 1; bf.BorderSizePixel = 0; bf.Parent = box
-  local bstroke = Instance.new("UIStroke"); bstroke.Thickness = 1.6; bstroke.Transparency = 0.1; bstroke.Parent = bf
-  return { hl = hl, bb = bb, lab = lab, box = box, bstroke = bstroke }
+  lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextColor3 = Color3.fromRGB(255, 255, 255); lab.TextStrokeTransparency = 0.25; lab.Parent = bb
+  return { hl = hl, bb = bb, lab = lab }
 end
 _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function()
   local drops = workspace:FindFirstChild("Drops")
@@ -2013,11 +2092,8 @@ _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function
           it.hl.OutlineColor = color
           if it.bb.Adornee ~= part then it.bb.Adornee = part end
           it.bb.Enabled = true
-          it.lab.TextColor3 = color
+          it.lab.TextColor3 = Color3.fromRGB(255, 255, 255)
           it.lab.Text = string.format("%s [%d]", tostring(d.Name), math.floor(dist + 0.5))
-          if it.box.Adornee ~= part then it.box.Adornee = part end
-          it.box.Enabled = true
-          it.bstroke.Color = color
         end
       end
     end
@@ -2025,7 +2101,6 @@ _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function
   for i = n + 1, #slots do
     slots[i].hl.Enabled = false
     slots[i].bb.Enabled = false
-    slots[i].box.Enabled = false
   end
 end)
 """,
@@ -2042,12 +2117,23 @@ gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForC
 _G.RB_ESP_NODES = gui
 local slots = {}
 local function firstPart(v)
+  local best, bestScore = nil, -1e18
+  local kind = v.node and v.node.kind
   if v.parts then
     for _, e in ipairs(v.parts) do
       local p = e.part or e
-      if typeof(p) == "Instance" and p:IsA("BasePart") and p.Parent then return p end
+      if typeof(p) == "Instance" and p:IsA("BasePart") and p.Parent then
+        local score
+        if kind == "tree" or kind == "bush" then
+          score = p.Position.Y + p.Size.Y * 0.25
+        else
+          score = p.Size.X * p.Size.Y * p.Size.Z
+        end
+        if score > bestScore then bestScore, best = score, p end
+      end
     end
   end
+  return best
 end
 local function makeSlot()
   local hl = Instance.new("Highlight"); hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
@@ -2055,13 +2141,8 @@ local function makeSlot()
   local bb = Instance.new("BillboardGui"); bb.AlwaysOnTop = true; bb.Size = UDim2.fromOffset(120, 18)
   bb.StudsOffset = Vector3.new(0, 3, 0); bb.Enabled = false; bb.Parent = gui
   local lab = Instance.new("TextLabel"); lab.BackgroundTransparency = 1; lab.Size = UDim2.fromScale(1, 1)
-  lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextStrokeTransparency = 0.25; lab.Parent = bb
-  local box = Instance.new("BillboardGui"); box.AlwaysOnTop = true; box.Size = UDim2.fromOffset(40, 40)
-  box.StudsOffset = Vector3.new(0, 1, 0); box.Enabled = false; box.Parent = gui
-  local bf = Instance.new("Frame"); bf.AnchorPoint = Vector2.new(0.5, 0.5); bf.Position = UDim2.fromScale(0.5, 0.5)
-  bf.Size = UDim2.fromScale(1, 1); bf.BackgroundTransparency = 1; bf.BorderSizePixel = 0; bf.Parent = box
-  local bstroke = Instance.new("UIStroke"); bstroke.Thickness = 1.6; bstroke.Transparency = 0.1; bstroke.Parent = bf
-  return { hl = hl, bb = bb, lab = lab, box = box, bstroke = bstroke }
+  lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextColor3 = Color3.fromRGB(255, 255, 255); lab.TextStrokeTransparency = 0.25; lab.Parent = bb
+  return { hl = hl, bb = bb, lab = lab }
 end
 _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function()
   local root = hrp(); local rp = root and root.Position
@@ -2087,11 +2168,8 @@ _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function
             it.hl.OutlineColor = color
             it.bb.Enabled = true
             if it.bb.Adornee ~= part then it.bb.Adornee = part end
-            it.lab.TextColor3 = color
+            it.lab.TextColor3 = Color3.fromRGB(255, 255, 255)
             it.lab.Text = string.format("%s [%d]", tostring(v.node.kind), math.floor(dist + 0.5))
-            if it.box.Adornee ~= part then it.box.Adornee = part end
-            it.box.Enabled = true
-            it.bstroke.Color = color
           end
         end
       end
@@ -2100,7 +2178,6 @@ _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function
   for i = n + 1, #slots do
     slots[i].hl.Enabled = false
     slots[i].bb.Enabled = false
-    slots[i].box.Enabled = false
   end
 end)
 """,
