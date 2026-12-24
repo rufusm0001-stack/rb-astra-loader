@@ -156,6 +156,7 @@ local function travelTo(dest, speed)
   local speed = 45
   local last = r0.Position
   local stuck = 0
+  local lastClimbLog = 0
   local tPrev = os.clock() - 0.016
   for n = 1, 4000 do
     local rr = hrp()
@@ -180,7 +181,7 @@ local function travelTo(dest, speed)
       local dy = tgtY - cur.Y
       local climbSpeed = 10
       if math.abs(dy) > 3.0 then
-        if type(_G.RB.log) == "function" then _G.RB.log("travel: steep - slow climb/descend") end
+        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("travel: steep - slow climb/descend") end
         np = Vector3.new(cur.X, cur.Y + math.clamp(dy, -climbSpeed * dtStep, climbSpeed * dtStep), cur.Z)
         pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
       else
@@ -2280,6 +2281,7 @@ local function travelToPos(dest)
   local speed = 45
   local last = r0.Position
   local stuck = 0
+  local lastClimbLog = 0
   local tPrev = os.clock() - 0.016
   for n = 1, 4000 do
     local rr = root()
@@ -2304,7 +2306,7 @@ local function travelToPos(dest)
       local dy = tgtY - cur.Y
       local climbSpeed = 10
       if math.abs(dy) > 3.0 then
-        if type(_G.RB.log) == "function" then _G.RB.log("gear travel: steep - slow climb/descend") end
+        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("gear travel: steep - slow climb/descend") end
         np = Vector3.new(cur.X, cur.Y + math.clamp(dy, -climbSpeed * dtStep, climbSpeed * dtStep), cur.Z)
         pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
       else
@@ -2667,7 +2669,10 @@ local function gatherRaw(name)
     local dH = 999
     if rr0 then dH = Vector3.new(stand.X - rr0.Position.X, 0, stand.Z - rr0.Position.Z).Magnitude end
     local reachOk = true
-    if dH > 2.6 then reachOk = travelToPos(stand) end
+    local rnow = root()
+    local dNodeNow = rnow and (rnow.Position - npos).Magnitude or 999
+    local reachLim = (tonumber(reachN) or 3) + 2.5
+    if dH > 2.6 and dNodeNow > reachLim then reachOk = travelToPos(stand) end
     if not reachOk then
       _G.RB_BAD_NODES[nid] = os.clock() + 8
       if type(_G.RB.log) == "function" then _G.RB.log("gear: unreachable " .. tostring(kind) .. " - next node") end
