@@ -61,6 +61,15 @@ local function gatherHitAt(cf, step)
   return ok
 end
 local function groundYAt(x, z, refY)
+  do
+    local pc = RaycastParams.new()
+    pc.FilterType = Enum.RaycastFilterType.Exclude
+    local cex = { plr.Character }
+    for _, nm in ipairs({ "Drops", "PlanetLife" }) do local fn = workspace:FindFirstChild(nm); if fn then cex[#cex + 1] = fn end end
+    pc.FilterDescendantsInstances = cex
+    local hc = workspace:Raycast(Vector3.new(x, refY + 3, z), Vector3.new(0, -10, 0), pc)
+    if hc then return hc.Position.Y end
+  end
   local function cast(excludeLife)
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
@@ -101,7 +110,7 @@ local function travelTo(dest, speed)
       return true
     end
   end
-  speed = tonumber(speed) or 300
+  speed = tonumber(speed) or 140
   for attempt = 1, 3 do
     local rr0 = hrp()
     if not rr0 then return false end
@@ -126,8 +135,8 @@ local function travelTo(dest, speed)
       local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
       tPrev = tNow
       local sp = speed
-      if d < 30 then sp = 140 end
-      if d < 8 then sp = 70 end
+      if d < 30 then sp = 90 end
+      if d < 8 then sp = 45 end
       local stepLen = math.min(d, math.min(math.max(sp * dtStep * 1.1, 0.5), 7))
       local dir = flatTo / d
       local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
@@ -183,13 +192,22 @@ local function travelTo(dest, speed)
   do
     local rf = hrp()
     if rf and dest then
-      local g0 = groundYAt(rf.Position.X, rf.Position.Z, rf.Position.Y) or (rf.Position.Y - 3)
-      local g1 = groundYAt(dest.X, dest.Z, dest.Y or rf.Position.Y) or (dest.Y and (dest.Y - 3)) or g0
-      local np = Vector3.new(dest.X, rf.Position.Y + (g1 - g0), dest.Z)
-      pcall(function() rf.CFrame = CFrame.new(np) end)
-      pcall(function() rf.AssemblyLinearVelocity = Vector3.zero end)
+      local startP = rf.Position
+      local flatV = Vector3.new(dest.X - startP.X, 0, dest.Z - startP.Z)
+      local steps = math.max(1, math.ceil(flatV.Magnitude / 20))
+      local dirU = flatV.Magnitude > 0.05 and flatV.Unit or Vector3.new(0, 0, -1)
+      for si = 1, steps do
+        local rr = hrp(); if not rr then break end
+        local t = si / steps
+        local cx, cz = startP.X + flatV.X * t, startP.Z + flatV.Z * t
+        local g0 = groundYAt(rr.Position.X, rr.Position.Z, rr.Position.Y) or (rr.Position.Y - 3)
+        local g1 = groundYAt(cx, cz, rr.Position.Y) or g0
+        local np = Vector3.new(cx, rr.Position.Y + (g1 - g0), cz)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dirU) end)
+        pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+        task.wait(0.12)
+      end
       if type(_G.RB.log) == "function" then _G.RB.log("travel: direct hop (route blocked)") end
-      task.wait(0.06)
       return true
     end
   end
@@ -257,6 +275,30 @@ local function elevDiff(pos, rootPos)
   local ok, c = pcall(function() return Planet.nearest(pos).center end)
   if not ok or not c then return 0 end
   return math.abs((pos - c).Magnitude - (rootPos - c).Magnitude)
+end
+local AGItems = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Items"))
+local AGdefs = AGItems.def or AGItems
+local function equipGatherTool(kind)
+  local want = (kind == "tree") and "axe" or "pickaxe"
+  local inv = {}
+  if type(_G.RB_INV) == "table" then
+    for _, e in ipairs(_G.RB_INV) do if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then inv[tostring(e.key)] = true end end
+  end
+  local best, bestS = nil, 0
+  for key, _ in pairs(inv) do
+    local d = AGdefs[key] or {}
+    local nm = string.lower(tostring(d.name or key))
+    if nm:find(want) then
+      local sc = tonumber(d.power) or 1
+      if nm:find("starmetal") then sc = sc + 4 elseif nm:find("crystal") then sc = sc + 3 elseif nm:find("iron") then sc = sc + 2 elseif nm:find("copper") then sc = sc + 1 end
+      if sc > bestS then bestS, best = sc, key end
+    end
+  end
+  local c = char()
+  if best and c and tostring(c:GetAttribute("Held") or "") ~= best then
+    pcall(function() Gather:FireServer("hold", best) end)
+    task.wait(0.12)
+  end
 end
 local function isCarryDrop(d)
   local nm = tostring(d.Name)
@@ -434,6 +476,7 @@ _G.RB_T_farm_gather = task.spawn(function()
         if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, pos) end) end
         task.wait(0.08)
         if kind == "tree" or kind == "crystal" or kind == "rock" or kind == "ore" then
+          equipGatherTool(kind)
           local okg, gg = pcall(getrenv)
           gg = okg and type(gg) == "table" and gg._G or nil
           local dummy = Instance.new("Part")
@@ -504,7 +547,10 @@ _G.RB_T_farm_gather = task.spawn(function()
           if bestP then
             local pp = promptPos(bestP)
             if pp then travelTo(pp + Vector3.new(0, 3, 0)) end
-            firePrompt(bestP)
+            for pickN = 1, 3 do
+              firePrompt(bestP)
+              task.wait(0.28)
+            end
           else
             local okg, gg = pcall(getrenv)
             gg = okg and type(gg) == "table" and gg._G or nil
@@ -830,10 +876,11 @@ footer.Text = ""; footer.RichText = true; footer.Font = Enum.Font.GothamMedium; 
 footer.TextXAlignment = Enum.TextXAlignment.Left; footer.Parent = frame
 local function hasTool(key)
   local nm = string.lower(string.gsub(tostring(defs[key] and defs[key].name or key), " ", ""))
-  for _, cont in ipairs({ plr.Character, plr:FindFirstChild("Backpack") }) do
-    if cont then
-      for _, t in ipairs(cont:GetChildren()) do
-        if t:IsA("Tool") and string.lower(string.gsub(tostring(t.Name), " ", "")) == nm then return true end
+  local c = plr.Character
+  if c then
+    for k, v in pairs(c:GetAttributes()) do
+      if type(k) == "string" and string.sub(k, 1, 4) == "Wear" and type(v) == "string" then
+        if v == key or string.lower(string.gsub(v, " ", "")) == nm then return true end
       end
     end
   end
@@ -2114,6 +2161,15 @@ end
 local function root() local c = plr.Character; return c and c:FindFirstChild("HumanoidRootPart") end
 local function hum() local c = plr.Character; return c and c:FindFirstChildOfClass("Humanoid") end
 local function groundYAt(x, z, refY)
+  do
+    local pc = RaycastParams.new()
+    pc.FilterType = Enum.RaycastFilterType.Exclude
+    local cex = { plr.Character }
+    for _, nm in ipairs({ "Drops", "PlanetLife" }) do local fn = workspace:FindFirstChild(nm); if fn then cex[#cex + 1] = fn end end
+    pc.FilterDescendantsInstances = cex
+    local hc = workspace:Raycast(Vector3.new(x, refY + 3, z), Vector3.new(0, -10, 0), pc)
+    if hc then return hc.Position.Y end
+  end
   local function cast(excludeLife)
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
@@ -2154,7 +2210,7 @@ local function travelToPos(dest)
       return true
     end
   end
-  local speed = 300
+  local speed = 140
   for attempt = 1, 3 do
     local rr0 = root()
     if not rr0 then return false end
@@ -2179,8 +2235,8 @@ local function travelToPos(dest)
       local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
       tPrev = tNow
       local sp = speed
-      if d < 30 then sp = 140 end
-      if d < 8 then sp = 70 end
+      if d < 30 then sp = 90 end
+      if d < 8 then sp = 45 end
       local stepLen = math.min(d, math.min(math.max(sp * dtStep * 1.1, 0.5), 7))
       local dir = flatTo / d
       local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
@@ -2236,13 +2292,22 @@ local function travelToPos(dest)
   do
     local rf = root()
     if rf and dest then
-      local g0 = groundYAt(rf.Position.X, rf.Position.Z, rf.Position.Y) or (rf.Position.Y - 3)
-      local g1 = groundYAt(dest.X, dest.Z, dest.Y or rf.Position.Y) or (dest.Y and (dest.Y - 3)) or g0
-      local np = Vector3.new(dest.X, rf.Position.Y + (g1 - g0), dest.Z)
-      pcall(function() rf.CFrame = CFrame.new(np) end)
-      pcall(function() rf.AssemblyLinearVelocity = Vector3.zero end)
+      local startP = rf.Position
+      local flatV = Vector3.new(dest.X - startP.X, 0, dest.Z - startP.Z)
+      local steps = math.max(1, math.ceil(flatV.Magnitude / 20))
+      local dirU = flatV.Magnitude > 0.05 and flatV.Unit or Vector3.new(0, 0, -1)
+      for si = 1, steps do
+        local rr = root(); if not rr then break end
+        local t = si / steps
+        local cx, cz = startP.X + flatV.X * t, startP.Z + flatV.Z * t
+        local g0 = groundYAt(rr.Position.X, rr.Position.Z, rr.Position.Y) or (rr.Position.Y - 3)
+        local g1 = groundYAt(cx, cz, rr.Position.Y) or g0
+        local np = Vector3.new(cx, rr.Position.Y + (g1 - g0), cz)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dirU) end)
+        pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+        task.wait(0.12)
+      end
       if type(_G.RB.log) == "function" then _G.RB.log("gear travel: direct hop (route blocked)") end
-      task.wait(0.06)
       return true
     end
   end
@@ -2275,8 +2340,19 @@ local function invCount(key)
   if found then return total end
   return 0
 end
+local function isWornKey(key)
+  local c = plr.Character
+  if not c then return false end
+  for k, v in pairs(c:GetAttributes()) do
+    if type(k) == "string" and string.sub(k, 1, 4) == "Wear" and type(v) == "string" then
+      if v == key or norm(v) == nameFor(key) then return true end
+    end
+  end
+  return false
+end
 local function hasItem(key)
   if (invCount(key) or 0) > 0 then return true end
+  if isWornKey(key) then return true end
   local nm = nameFor(key)
   local c = plr.Character
   local bp = plr:FindFirstChild("Backpack")
@@ -2439,29 +2515,53 @@ local function elevDiffG(pos, rootPos)
   if not ok or not c then return 0 end
   return math.abs((pos - c).Magnitude - (rootPos - c).Magnitude)
 end
-local function bestPickaxe()
-  local best, bestLv = nil, 0
-  local function score(nm)
-    local l = string.lower(nm):gsub("%s+", "")
-    if l:find("crystalpickaxe") or l:find("starmetalpickaxe") then return 3 end
-    if l:find("ironpickaxe") then return 2 end
-    if l:find("pickaxe") then return 1 end
-    return 0
+local function invKeys()
+  local list = {}
+  if type(_G.RB_INV) == "table" then
+    for _, e in ipairs(_G.RB_INV) do
+      if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then list[tostring(e.key)] = tonumber(e.n) end
+    end
   end
+  return list
+end
+local function toolScore(key, kind)
+  local d = defs[key] or {}
+  local name = string.lower(tostring(d.name or key))
+  if kind == "pickaxe" and not name:find("pickaxe") then return 0 end
+  if kind == "axe" and not name:find("axe") then return 0 end
+  local sc = tonumber(d.power) or 1
+  if name:find("starmetal") then sc = sc + 4
+  elseif name:find("crystal") then sc = sc + 3
+  elseif name:find("iron") then sc = sc + 2
+  elseif name:find("copper") then sc = sc + 1 end
+  return sc
+end
+local function bestToolKey(kind)
+  local inv = invKeys()
+  local best, bestS = nil, 0
+  for key, _ in pairs(inv) do
+    local sc = toolScore(key, kind)
+    if sc > bestS then bestS, best = sc, key end
+  end
+  return best
+end
+local function equipToolKind(kind)
+  local key = bestToolKey(kind)
+  if not key then return nil end
   local c = plr.Character
-  local h = c and c:FindFirstChildOfClass("Humanoid")
-  local bp = plr:FindFirstChild("Backpack")
-  for _, cont in ipairs({ h, bp }) do
-    if cont then for _, t in ipairs(cont:GetChildren()) do if t:IsA("Tool") then local lv = score(t.Name) if lv > bestLv then best, bestLv = t, lv end end end end
+  if c and tostring(c:GetAttribute("Held") or "") ~= key then
+    pcall(function() Gather:FireServer("hold", key) end)
+    task.wait(0.15)
   end
-  return best, bestLv
+  return key
+end
+local function bestPickaxe()
+  local key = bestToolKey("pickaxe")
+  if not key then return nil, 0 end
+  return key, toolScore(key, "pickaxe")
 end
 local function equipPickaxe()
-  local c = plr.Character
-  local h = c and c:FindFirstChildOfClass("Humanoid")
-  if not h then return end
-  local best, lv = bestPickaxe()
-  if best and best.Parent ~= h then pcall(function() h:EquipTool(best) end) task.wait(0.15) end
+  return equipToolKind("pickaxe")
 end
 local function nearestNode(kind)
   local r = root()
@@ -2530,7 +2630,8 @@ local function gatherRaw(name)
       if r1 then pcall(function() r1.CFrame = CFrame.lookAt(r1.Position, npos) end) end
       task.wait(0.08)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
-        if kind == "rock" or kind == "ore" or kind == "crystal" then equipPickaxe() end
+        if kind == "rock" or kind == "ore" or kind == "crystal" then equipPickaxe()
+        elseif kind == "tree" then equipToolKind("axe") end
         local gg = _G
         if type(getrenv) == "function" then local ok, env = pcall(getrenv); if ok and type(env) == "table" and type(env._G) == "table" then gg = env._G end end
         local dummy = Instance.new("Part")
@@ -2603,8 +2704,10 @@ local function gatherRaw(name)
           local okg, gg = pcall(getrenv)
           gg = okg and type(gg) == "table" and gg._G or nil
           if gg and type(gg.GatherPickDo) == "function" then
-            task.wait(0.3)
-            pcall(gg.GatherPickDo)
+            for pickN = 1, 3 do
+              task.wait(0.28)
+              pcall(gg.GatherPickDo)
+            end
             task.wait(0.35)
           end
         end
@@ -2689,42 +2792,59 @@ local function stationModel(prefix)
   end
   return best
 end
+local HOT_FOR = { CopperOre = "HotCopperOre", IronIngot = "HotIronOre", IronOre = "HotIronOre", SteelOre = "HotSteel", CopperIngot = "HotCopperOre", SteelIngot = "HotSteel" }
 local function smeltIngot(oreKey, ingotKey)
+  local hotKey = HOT_FOR[oreKey] or (ingotKey == "IronIngot" and "HotIronOre") or (ingotKey == "CopperIngot" and "HotCopperOre") or "HotSteel"
   local fl = forgeList()
   if #fl == 0 then
     if type(_G.RB.log) == "function" then _G.RB.log("gear: no forge found for " .. tostring(ingotKey)) end
     return false
   end
-  pcall(function() Gather:FireServer("hold", oreKey) end)
-  task.wait(0.15)
   for i = 1, math.min(#fl, 4) do
     local fo = fl[i]
     local ab = fo.model:GetAttribute("AnvilBy")
     if ab ~= nil and ab ~= plr.UserId then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: anvil busy at " .. fo.model.Name .. " - next forge") end
     else
+      -- hold ore for smelting
+      pcall(function() Gather:FireServer("hold", oreKey) end)
+      task.wait(0.15)
       if fo.smelt then
         standAtPrompt(fo.smelt, 4)
         task.wait(0.15)
         firePromptRaw(fo.smelt)
         if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. fo.model.Name .. ")") end
-        task.wait(2.4)
+        -- wait for hot ore to appear in inventory (up to 4s)
+        local w0 = os.clock()
+        while os.clock() - w0 < 4 and (invCount(hotKey) or 0) <= 0 and (invCount(ingotKey) or 0) <= 0 do task.wait(0.25) end
       end
       if (invCount(ingotKey) or 0) > 0 then return true end
-      if fo.hammer then
-        standAtPrompt(fo.hammer, 3.5)
-        task.wait(0.15)
-        local hitsNeeded = 4
-        pcall(function()
-          local BP = require(RS.Shared:WaitForChild("BuildPlans"))
-          if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
-        end)
-        for k = 1, hitsNeeded + 6 do
-          firePromptRaw(fo.hammer)
-          task.wait(0.42)
-          if (invCount(ingotKey) or 0) > 0 then
-            if type(_G.RB.log) == "function" then _G.RB.log("gear: smelted " .. tostring(ingotKey)) end
-            return true
+      if (invCount(hotKey) or 0) > 0 then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt produced " .. tostring(hotKey)) end
+        -- select hot ore in hand for the anvil prompt
+        pcall(function() Gather:FireServer("hold", hotKey) end)
+        task.wait(0.2)
+        if fo.hammer then
+          standAtPrompt(fo.hammer, 3.5)
+          task.wait(0.2)
+          local hitsNeeded = 4
+          pcall(function()
+            local BP = require(RS.Shared:WaitForChild("BuildPlans"))
+            if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
+          end)
+          for k = 1, hitsNeeded + 8 do
+            firePromptRaw(fo.hammer)
+            task.wait(0.42)
+            if (invCount(ingotKey) or 0) > 0 then
+              if type(_G.RB.log) == "function" then _G.RB.log("gear: hammered " .. tostring(hotKey) .. " -> " .. tostring(ingotKey)) end
+              return true
+            end
+            local ah = fo.model:GetAttribute("AnvilHits")
+            if ah and tonumber(ah) >= hitsNeeded + 2 then
+              -- re-hold hot ore and retry a few more
+              pcall(function() Gather:FireServer("hold", hotKey) end)
+              task.wait(0.15)
+            end
           end
         end
       end
@@ -2859,28 +2979,29 @@ end
 """
 
 add(id="gear_best_armour", type="toggle", tab="GEAR", label="Auto equip best armour (auto-on)",
-    description="Always wears the best armour you own per slot (Head/Torso/Under/Back/Shoulders etc), re-wears after respawn and when new armour is crafted", default=True,
+    description="Always wears the best armour you own per slot using Gather wear (Head/Torso/Under/Back/Shoulders/...); re-wears after respawn and when new armour is crafted", default=True,
     onEnable=COMMON + r"""
 local Items = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("Items"))
 local defs = Items.def or Items
-local wearByTool = {}
+local Gather = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Gather")
+local defByNorm = {}
 for k, d in pairs(defs) do
-  if type(d) == "table" and (d.wear or d.armour or d.tab == "Armour") then
+  if type(d) == "table" then
     local nm = string.lower(string.gsub(tostring(d.name or k), "%s+", ""))
-    wearByTool[nm] = d
+    defByNorm[nm] = d
   end
 end
-local function isArmour(d, key)
+local function isArmour(d)
+  if not d then return false end
   local w = tostring(d.wear or ""):lower()
   if w ~= "" then return true end
   if tonumber(d.armour) then return true end
-  local l = key
-  return l:find("helmet") or l:find("chestplate") or l:find("chainmail") or l:find("vest") or l:find("hood") or l:find("suit") or l:find("mantle") or l:find("rig") or l:find("rotaries") or l:find("claws") or l:find("mask") or l:find("horns")
+  return false
 end
-local function scoreFor(d, name)
+local function scoreFor(d, key)
   local s = tonumber(d.armour) or 0
   if s <= 0 then
-    local l = string.lower(tostring(d.name or name))
+    local l = string.lower(tostring(d.name or key))
     if l:find("starmetal") or l:find("shade") or l:find("starfall") or l:find("ravager") or l:find("skitter") or l:find("nightstalker") or l:find("dreadhorn") then s = 0.5
     elseif l:find("iron") then s = 0.3
     elseif l:find("copper") then s = 0.2
@@ -2888,44 +3009,56 @@ local function scoreFor(d, name)
   end
   return s
 end
-local function applyBestArmour()
+local function wornMap()
+  local m = {}
   local c = plr.Character
-  local h = c and c:FindFirstChildOfClass("Humanoid")
-  if not (c and h) then return end
-  if _G.RB_ARMOUR_CHAR ~= c then _G.RB_ARMOUR_CHAR = c; _G.RB_WORN = {} end
-  _G.RB_WORN = _G.RB_WORN or {}
-  local bySlot = {}
-  local function consider(t)
-    if not t:IsA("Tool") then return end
-    local key = string.lower(string.gsub(tostring(t.Name), "%s+", ""))
-    local d = wearByTool[key]
-    if not d or not isArmour(d, key) then return end
-    local slot = tostring(d.wear or "Torso"):lower()
-    local score = scoreFor(d, t.Name)
-    local cur = bySlot[slot]
-    if not cur or score > cur.score then bySlot[slot] = { tool = t, score = score } end
+  if c then
+    for k, v in pairs(c:GetAttributes()) do
+      if type(k) == "string" and string.sub(k, 1, 4) == "Wear" and type(v) == "string" then
+        m[string.sub(k, 5)] = v
+      end
+    end
   end
-  for _, t in ipairs(c:GetChildren()) do consider(t) end
-  local bp = plr:FindFirstChild("Backpack")
-  if bp then for _, t in ipairs(bp:GetChildren()) do consider(t) end end
-  for slot, e in pairs(bySlot) do
-    if _G.RB_WORN[slot] ~= e.tool then
-      pcall(function() h:EquipTool(e.tool) end)
-      task.wait(0.18)
-      pcall(function() e.tool:Activate() end)
-      task.wait(0.25)
-      _G.RB_WORN[slot] = e.tool
+  return m
+end
+local function applyBestArmour()
+  if not plr.Character then return end
+  local inv = {}
+  if type(_G.RB_INV) == "table" then
+    for _, e in ipairs(_G.RB_INV) do
+      if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then inv[tostring(e.key)] = tonumber(e.n) end
+    end
+  end
+  local worn = wornMap()
+  local best = {}
+  local function consider(key)
+    local d = defs[key] or defByNorm[string.lower(string.gsub(tostring(key), "%s+", ""))]
+    if not d or not isArmour(d) then return end
+    local slot = tostring(d.wear or "Torso")
+    local sc = scoreFor(d, key)
+    if not best[slot] or sc > best[slot].score then best[slot] = { key = key, score = sc } end
+  end
+  for key, _ in pairs(inv) do consider(key) end
+  for slot, key in pairs(worn) do consider(key) end
+  for slot, e in pairs(best) do
+    local cur = worn[slot]
+    local curNorm = cur and string.lower(string.gsub(tostring(cur), "%s+", "")) or ""
+    local wantNorm = string.lower(string.gsub(tostring(e.key), "%s+", ""))
+    if curNorm ~= wantNorm then
+      pcall(function() Gather:FireServer("wear", e.key) end)
+      if type(_G.RB.log) == "function" then _G.RB.log("armour: wear " .. tostring(e.key) .. " (" .. tostring(slot) .. ")") end
+      task.wait(0.35)
     end
   end
 end
 _G.RB_T_best_armour = task.spawn(function()
   while true do
     pcall(applyBestArmour)
-    task.wait(2.0)
+    task.wait(1.5)
   end
 end)
 """,
-    onDisable=r"if _G.RB_T_best_armour then pcall(task.cancel, _G.RB_T_best_armour) _G.RB_T_best_armour = nil end _G.RB_WORN = nil _G.RB_ARMOUR_CHAR = nil")
+    onDisable=r"if _G.RB_T_best_armour then pcall(task.cancel, _G.RB_T_best_armour) _G.RB_T_best_armour = nil end")
 
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
@@ -2940,46 +3073,29 @@ _G.RB_CFG_GATHER_ON = false
 _G.RB_CFG_GEARAUTO_ON = true
 if type(_G.RB.log) == "function" then _G.RB.log("gear auto: started (other movers cancelled)") end
 local function autoGear()
-  local c = plr.Character; local h = c and c:FindFirstChildOfClass("Humanoid")
-  if not (c and h) then return end
-  local bp = plr:FindFirstChild("Backpack")
+  if not plr.Character then return end
   local t = tierKey()
-  local function inTier(nm, tk)
-    local x = string.lower(string.gsub(tostring(nm), " ", ""))
-    for _, k in ipairs(TIERS[tk] or {}) do
-      local dn = string.lower(string.gsub(tostring(defs[k] and defs[k].name or k), " ", ""))
-      if x == dn then return true end
-    end
+  local inv = invKeys()
+  local function inTierKey(key, tk)
+    for _, k in ipairs(TIERS[tk] or {}) do if k == key then return true end end
     return false
   end
-  local function anyTier(nm)
-    for _, tk in ipairs({ "Tier 4", "Tier 3", "Tier 2", "Tier 1" }) do if inTier(nm, tk) then return true end end
-    return false
-  end
-  local function isWear(nm)
-    local l = string.lower(nm)
-    return l:find("helmet") or l:find("chestplate") or l:find("chainmail") or l:find("vest") or l:find("hood") or l:find("suit") or l:find("mantle") or l:find("rig") or l:find("rotaries")
-  end
-  if bp then
-    for _, t2 in ipairs(bp:GetChildren()) do
-      if t2:IsA("Tool") and isWear(t2.Name) and (inTier(t2.Name, t) or anyTier(t2.Name)) then
-        pcall(function() h:EquipTool(t2) end)
-        task.wait(0.2)
-        pcall(function() t2:Activate() end)
-        task.wait(0.25)
+  local ordered = { t, "Tier 4", "Tier 3", "Tier 2", "Tier 1" }
+  local held = tostring(plr.Character:GetAttribute("Held") or "")
+  -- armour is handled by the auto best armour feature; equip best tool from accessible tiers
+  if held == "" or not (inTierKey(held, t) or toolScore(held, "pickaxe") > 0 or toolScore(held, "axe") > 0) then
+    local pick = nil
+    for _, tk in ipairs(ordered) do
+      local list = TIERS[tk] or {}
+      for _, k in ipairs(list) do
+        local d = defs[k]
+        if d and not d.wear and inv[k] then pick = k break end
       end
+      if pick then break end
     end
-  end
-  local cur = h:FindFirstChildOfClass("Tool")
-  if not (cur and (inTier(cur.Name, t) or anyTier(cur.Name))) then
-    if bp then
-      for _, t3 in ipairs(bp:GetChildren()) do
-        if t3:IsA("Tool") and not isWear(t3.Name) and (inTier(t3.Name, t) or anyTier(t3.Name)) then
-          pcall(function() h:EquipTool(t3) end)
-          task.wait(0.15)
-          break
-        end
-      end
+    if pick then
+      pcall(function() Gather:FireServer("hold", pick) end)
+      task.wait(0.15)
     end
   end
 end
