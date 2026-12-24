@@ -38,10 +38,11 @@ local FONT_MONO = Enum.Font.Code
 
 local function new(cls, props, parentObj)
   local o = Instance.new(cls)
+  local p = parentObj
   for k, v in pairs(props or {}) do
-    if k ~= "Parent" then o[k] = v end
+    if k == "Parent" then p = v else o[k] = v end
   end
-  if parentObj then o.Parent = parentObj end
+  if p then o.Parent = p end
   return o
 end
 

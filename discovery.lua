@@ -30,6 +30,16 @@ local function log(msg)
   print("[astra] " .. line)
 end
 
+local function notify(text)
+  pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+      Title = "Astra Dragonforge",
+      Text = tostring(text):sub(1, 150),
+      Duration = 4,
+    })
+  end)
+end
+
 -- ---------------------------------------------------------------- json encode
 local function json_escape(s)
   s = s:gsub('[%c"\\]', function(c)
@@ -281,9 +291,14 @@ end
 local function dump()
   local d = collect()
   local ok, err = post('/ingest', d)
-  if ok then log(("dump sent: %d inst, %d prompts, %d remotes, %d ui"):format(
-    d.counts.instances, d.counts.prompts, d.counts.remotes, d.counts.ui))
-  else log("dump post failed: " .. tostring(err)) end
+  if ok then
+    log(("dump sent: %d inst, %d prompts, %d remotes, %d ui"):format(
+      d.counts.instances, d.counts.prompts, d.counts.remotes, d.counts.ui))
+    notify(("dump sent: %d inst"):format(d.counts.instances))
+  else
+    log("dump post failed: " .. tostring(err))
+    notify("dump failed: " .. tostring(err))
+  end
   return d
 end
 
@@ -405,7 +420,12 @@ local function load_ui()
   end
   if type(src) == 'string' and #src > 0 and loadstring then
     local ok, err = pcall(function() loadstring(src)() end)
-    if not ok then log("ui error: " .. tostring(err)) end
+    if not ok then
+      log("ui error: " .. tostring(err))
+      notify("ui error: " .. tostring(err))
+    end
+  else
+    notify("ui load failed (no source)")
   end
 end
 
@@ -453,4 +473,13 @@ task.defer(function()
 end)
 
 load_ui()
+pcall(function()
+  local UIS = game:GetService("UserInputService")
+  UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.F7 then
+      pcall(dump)
+    end
+  end)
+end)
 log("bridge ready")
