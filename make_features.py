@@ -2654,13 +2654,14 @@ local function nearestNode(kind, wantVariant)
   end
   return best or bestAny
 end
+local function itemNorm(s) return string.lower(tostring(s or "")):gsub("%s+", "") end
 local function gatherRaw(name)
-  local want = string.lower(tostring(name))
+  local want = itemNorm(name)
   local rr = root()
   local drops = workspace:FindFirstChild("Drops")
   if drops and rr then
     for _, d in ipairs(drops:GetChildren()) do
-      if not isCarryDrop(d) and string.lower(tostring(d.Name)) == want then
+      if not isCarryDrop(d) and itemNorm(d.Name) == want then
         local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
         if part and (part.Position - rr.Position).Magnitude < 140 then
           instantTakeG(part)
@@ -2811,7 +2812,7 @@ local function gatherRaw(name)
         local took = 0
         if dr then
           for _, d in ipairs(dr:GetChildren()) do
-            if not isCarryDrop(d) and string.lower(tostring(d.Name)) == want then
+            if not isCarryDrop(d) and itemNorm(d.Name) == want then
               local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
               if part and (part.Position - npos).Magnitude < 60 then
                 instantTakeG(part)
