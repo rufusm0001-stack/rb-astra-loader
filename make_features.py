@@ -114,19 +114,20 @@ local function travelTo(dest, speed)
       tPrev = tNow
       local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
       local dir = flatTo / d
+      local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
       local function probe(stepL)
         local np = cur + dir * stepL
         return np, groundYAt(np.X, np.Z, cur.Y)
       end
       local newPos, gy = probe(stepLen)
       if gy then
-        local rise = gy - cur.Y
+        local dg = gy - g0
         local maxUp = 30 * dtStep
         local maxDown = 40 * dtStep
-        if rise > maxUp or -rise > maxDown then
+        if dg > maxUp or -dg > maxDown then
           local ratio = 1
-          if rise > maxUp then ratio = math.min(ratio, maxUp / rise) end
-          if -rise > maxDown then ratio = math.min(ratio, maxDown / (-rise)) end
+          if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
+          if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
           local s2 = stepLen * ratio
           if s2 < 0.05 then
             ok = false
@@ -135,15 +136,15 @@ local function travelTo(dest, speed)
           end
           newPos, gy = probe(s2)
           if gy then
-            rise = gy - cur.Y
-            if rise > maxUp * 1.4 or -rise > maxDown * 1.4 then
+            dg = gy - g0
+            if dg > maxUp * 1.4 or -dg > maxDown * 1.4 then
               ok = false
               if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
               break
             end
           end
         end
-        if gy then newPos = Vector3.new(newPos.X, gy + 3, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
+        if gy then newPos = Vector3.new(newPos.X, cur.Y + dg, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
       else
         newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
       end
@@ -2018,19 +2019,20 @@ local function travelToPos(dest)
       tPrev = tNow
       local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
       local dir = flatTo / d
+      local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
       local function probe(stepL)
         local np = cur + dir * stepL
         return np, groundYAt(np.X, np.Z, cur.Y)
       end
       local newPos, gy = probe(stepLen)
       if gy then
-        local rise = gy - cur.Y
+        local dg = gy - g0
         local maxUp = 30 * dtStep
         local maxDown = 40 * dtStep
-        if rise > maxUp or -rise > maxDown then
+        if dg > maxUp or -dg > maxDown then
           local ratio = 1
-          if rise > maxUp then ratio = math.min(ratio, maxUp / rise) end
-          if -rise > maxDown then ratio = math.min(ratio, maxDown / (-rise)) end
+          if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
+          if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
           local s2 = stepLen * ratio
           if s2 < 0.05 then
             ok = false
@@ -2039,15 +2041,15 @@ local function travelToPos(dest)
           end
           newPos, gy = probe(s2)
           if gy then
-            rise = gy - cur.Y
-            if rise > maxUp * 1.4 or -rise > maxDown * 1.4 then
+            dg = gy - g0
+            if dg > maxUp * 1.4 or -dg > maxDown * 1.4 then
               ok = false
               if type(_G.RB.log) == "function" then _G.RB.log("travel: steep slope - rerouting") end
               break
             end
           end
         end
-        if gy then newPos = Vector3.new(newPos.X, gy + 3, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
+        if gy then newPos = Vector3.new(newPos.X, cur.Y + dg, newPos.Z) else newPos = Vector3.new(newPos.X, cur.Y, newPos.Z) end
       else
         newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
       end
