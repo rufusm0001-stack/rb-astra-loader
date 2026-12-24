@@ -234,9 +234,18 @@ end)
 
 # ------------------------------------------------------------------ COMBAT
 sect("COMBAT", "Attacks")
-add(id="combat_auto_swing", type="toggle", tab="COMBAT", label="Auto swing (equip tool + Activate)",
-    default=False,
+add(id="combat_auto_swing", type="toggle", tab="COMBAT", label="Auto swing (equipped tool)",
+    description="Activates the equipped tool and clicks only when the cursor is not over the panel", default=False,
     onEnable=COMMON + r"""
+local UIS = game:GetService("UserInputService")
+local function overWin()
+  local ui = _G.RB_UI
+  local win = ui and ui.api and ui.api.window
+  if not win or not win.Parent then return false end
+  local mp = UIS:GetMouseLocation()
+  local ap, as = win.AbsolutePosition, win.AbsoluteSize
+  return mp.X >= ap.X and mp.Y >= ap.Y and mp.X <= ap.X + as.X and mp.Y <= ap.Y + as.Y
+end
 _G.RB_T_combat_swing = task.spawn(function()
   while true do
     local c = char(); local h = hum()
@@ -247,7 +256,10 @@ _G.RB_T_combat_swing = task.spawn(function()
         tool = bp and bp:FindFirstChildWhichIsA("Tool")
         if tool then pcall(function() h:EquipTool(tool) end) end
       end
-      if tool then pcall(function() tool:Activate() end) end
+      if tool then
+        pcall(function() tool:Activate() end)
+        if type(mouse1click) == "function" and not overWin() then pcall(mouse1click) end
+      end
     end
     task.wait(0.3 + math.random() * 0.15)
   end
@@ -255,19 +267,14 @@ end)
 """,
     onDisable=r"if _G.RB_T_combat_swing then pcall(task.cancel, _G.RB_T_combat_swing) _G.RB_T_combat_swing = nil end")
 
-add(id="combat_auto_punch", type="toggle", tab="COMBAT", label="Auto punch / attack (mouse clicks)",
-    description="Clicks for you even with no tool equipped (punch)", default=False,
+add(id="combat_auto_punch", type="toggle", tab="COMBAT", label="Auto punch (remote - no mouse clicks)",
+    description="Fires the punch action directly; never clicks the UI", default=False,
     onEnable=COMMON + r"""
 local AnimAction = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):FindFirstChild("AnimAction")
 _G.RB_T_combat_punch = task.spawn(function()
   while true do
-    local delay = (tonumber(_G.RB_CFG_PUNCH_DELAY) or 180) / 1000
-    if type(mouse1click) == "function" then
-      pcall(mouse1click)
-    elseif AnimAction then
-      pcall(function() AnimAction:FireServer("PunchJab") end)
-    end
-    task.wait(delay)
+    pcall(function() if AnimAction then AnimAction:FireServer("PunchJab") end end)
+    task.wait((tonumber(_G.RB_CFG_PUNCH_DELAY) or 180) / 1000)
   end
 end)
 """,
@@ -306,43 +313,77 @@ end)
 """,
     onDisable=r"if _G.RB_T_combat_aura then pcall(task.cancel, _G.RB_T_combat_aura) _G.RB_T_combat_aura = nil end")
 
-add(id="combat_autolock", type="toggle", tab="COMBAT", label="Auto lock target (face nearest player)",
-    description="Keeps your character facing the nearest enemy inside the lock range", default=False,
+add(id="combat_ranged", type="toggle", tab="COMBAT", label="Ranged aimbot (spear / bow / guns)",
+    description="Camera-aims the nearest player and activates the ranged tool", default=False,
     onEnable=COMMON + r"""
-_G.RB_T_combat_lock = task.spawn(function()
-  local plrs = game:GetService("Players")
-  local RS = game:GetService("RunService")
-  local best = nil
-  local conn = RS.Heartbeat:Connect(function()
-    local r = hrp()
-    local range = tonumber(_G.RB_CFG_LOCK_RANGE) or 150
-    if r then
-      best = nil
-      local bestd = range
-      for _, p in ipairs(plrs:GetPlayers()) do
-        if p ~= plr and p.Character then
-          local pr = p.Character:FindFirstChild("HumanoidRootPart")
-          local ph = p.Character:FindFirstChildOfClass("Humanoid")
-          if pr and ph and ph.Health > 0 then
-            local d = (pr.Position - r.Position).Magnitude
-            if d < bestd then bestd, best = d, pr end
-          end
-        end
+local plrs = game:GetService("Players")
+local RS = game:GetService("RunService")
+local function step()
+  local cam = workspace.CurrentCamera
+  local me = hrp()
+  if not cam or not me then return end
+  local range = tonumber(_G.RB_CFG_LOCK_RANGE) or 150
+  local best, bestd = nil, range
+  for _, p in ipairs(plrs:GetPlayers()) do
+    if p ~= plr and p.Character then
+      local pr = p.Character:FindFirstChild("HumanoidRootPart")
+      local ph = p.Character:FindFirstChildOfClass("Humanoid")
+      if pr and ph and ph.Health > 0 then
+        local d = (pr.Position - me.Position).Magnitude
+        if d < bestd then bestd, best = d, pr end
       end
-      if best then
-        local pos = r.Position
-        local dir = best.Position - pos
-        if dir.Magnitude > 0.5 then
-          pcall(function() r.CFrame = CFrame.lookAt(pos, Vector3.new(best.Position.X, pos.Y, best.Position.Z)) end)
+    end
+  end
+  if best then
+    pcall(function() cam.CFrame = CFrame.lookAt(cam.CFrame.Position, best.Position) end)
+    local h = hum()
+    local tool = h and h:FindFirstChildOfClass("Tool")
+    if tool then
+      local n = string.lower(tool.Name)
+      if n:find("spear") or n:find("bow") or n:find("gun") or n:find("rifle") or n:find("shoulder") then
+        if not _G.RB_RANGED_NEXT or os.clock() >= _G.RB_RANGED_NEXT then
+          _G.RB_RANGED_NEXT = os.clock() + 0.45
+          pcall(function() tool:Activate() end)
         end
       end
     end
-  end)
-  _G.RB_C_combat_lock = conn
-  while true do task.wait(0.5) end
-end)
+  end
+end
+pcall(function() RS:UnbindFromRenderStep("rb_ranged") end)
+RS:BindToRenderStep("rb_ranged", Enum.RenderPriority.Camera.Value + 1, step)
 """,
-    onDisable=r"if _G.RB_T_combat_lock then pcall(task.cancel, _G.RB_T_combat_lock) _G.RB_T_combat_lock = nil end if _G.RB_C_combat_lock then pcall(function() _G.RB_C_combat_lock:Disconnect() end) _G.RB_C_combat_lock = nil end")
+    onDisable=r"pcall(function() game:GetService('RunService'):UnbindFromRenderStep('rb_ranged') end)")
+
+add(id="combat_autolock", type="toggle", tab="COMBAT", label="Auto lock target (camera aim)",
+    description="Rotates your CAMERA to keep the nearest player centred - does not move your character", default=False,
+    onEnable=COMMON + r"""
+local plrs = game:GetService("Players")
+local RS = game:GetService("RunService")
+local function step()
+  local cam = workspace.CurrentCamera
+  local me = hrp()
+  if not cam or not me then return end
+  local range = tonumber(_G.RB_CFG_LOCK_RANGE) or 150
+  local best, bestd = nil, range
+  for _, p in ipairs(plrs:GetPlayers()) do
+    if p ~= plr and p.Character then
+      local pr = p.Character:FindFirstChild("HumanoidRootPart")
+      local ph = p.Character:FindFirstChildOfClass("Humanoid")
+      if pr and ph and ph.Health > 0 then
+        local d = (pr.Position - me.Position).Magnitude
+        if d < bestd then bestd, best = d, pr end
+      end
+    end
+  end
+  if best then
+    local eye = cam.CFrame.Position
+    pcall(function() cam.CFrame = CFrame.lookAt(eye, best.Position) end)
+  end
+end
+pcall(function() RS:UnbindFromRenderStep("rb_autolock") end)
+RS:BindToRenderStep("rb_autolock", Enum.RenderPriority.Camera.Value + 1, step)
+""",
+    onDisable=r"pcall(function() game:GetService('RunService'):UnbindFromRenderStep('rb_autolock') end)")
 
 add(id="combat_lockrange", type="slider", tab="COMBAT", label="Lock range", min=20, max=500, step=10, default=150,
     onChange=r"_G.RB_CFG_LOCK_RANGE = _G.RB_LAST_VALUE")
@@ -487,6 +528,39 @@ _G.RB_T_player_antiafk = task.spawn(function()
 end)
 """,
     onDisable=r"if _G.RB_T_player_antiafk then pcall(task.cancel, _G.RB_T_player_antiafk) _G.RB_T_player_antiafk = nil end")
+
+add(id="player_cframe_speed", type="toggle", tab="PLAYER", label="CFrame walk speed (bypass)",
+    description="Moves your root by CFrame each frame while you hold a move key", default=False,
+    onEnable=COMMON + r"""
+local RS = game:GetService("RunService")
+if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) end
+_G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
+  local h = hum(); local r = hrp()
+  if h and r then
+    local md = h.MoveDirection
+    local sp = tonumber(_G.RB_CFG_CFWALK) or 80
+    if md and md.Magnitude > 0.01 then
+      r.CFrame = r.CFrame + md.Unit * sp * dt
+    end
+  end
+end)
+""",
+    onDisable=r"if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end")
+
+add(id="player_cframe_value", type="slider", tab="PLAYER", label="CFrame walk speed", min=16, max=400, step=2, default=80,
+    onChange=r"_G.RB_CFG_CFWALK = _G.RB_LAST_VALUE")
+
+add(id="player_infjump", type="toggle", tab="PLAYER", label="Infinite jump",
+    description="Auto-jumps whenever you press jump", default=False,
+    onEnable=COMMON + r"""
+local UIS = game:GetService("UserInputService")
+if _G.RB_C_infjump then pcall(function() _G.RB_C_infjump:Disconnect() end) end
+_G.RB_C_infjump = UIS.JumpRequest:Connect(function()
+  local h = hum()
+  if h then pcall(function() h.Jump = true end) end
+end)
+""",
+    onDisable=r"if _G.RB_C_infjump then pcall(function() _G.RB_C_infjump:Disconnect() end) _G.RB_C_infjump = nil end")
 
 add(id="player_drop_carry", type="button", tab="PLAYER", label="Drop carried items (arms full fix)",
     description="Fires Gather drop so you can chop again",
@@ -703,8 +777,10 @@ local function spinTiers(c)
 end
 local function goalPass(c)
   local reqs = {}
-  for _, key in ipairs({ "_G.RB_CFG_SLOT1", "_G.RB_CFG_SLOT2", "_G.RB_CFG_SLOT3" }) do
+  local defaults = { "Legendary", "Ignore", "Ignore" }
+  for i, key in ipairs({ "RB_CFG_SLOT1", "RB_CFG_SLOT2", "RB_CFG_SLOT3" }) do
     local v = _G[key]
+    if v == nil then v = defaults[i] end
     if v and v ~= "Ignore" and v ~= "Any" then reqs[#reqs + 1] = v end
   end
   if #reqs == 0 then return true, "no goals (keeping)" end
@@ -1151,21 +1227,31 @@ local COLORS = {
   Red = Color3.fromRGB(255, 60, 50), Orange = Color3.fromRGB(255, 140, 50), Gold = Color3.fromRGB(255, 210, 80),
   White = Color3.fromRGB(255, 255, 255), Cyan = Color3.fromRGB(90, 220, 255), Purple = Color3.fromRGB(200, 100, 255),
 }
-local function espColor()
+local KIND_COLORS = {
+  tree = Color3.fromRGB(255, 170, 60), rock = Color3.fromRGB(200, 200, 210),
+  ore = Color3.fromRGB(110, 200, 255), crystal = Color3.fromRGB(255, 90, 255),
+  fiber = Color3.fromRGB(160, 255, 120), food = Color3.fromRGB(255, 90, 90), crop = Color3.fromRGB(255, 230, 90),
+}
+local function nameColor(name)
+  local h = 0
+  for i = 1, #name do h = (h * 31 + string.byte(name, i)) % 360 end
+  return Color3.fromHSV(h / 360, 0.75, 1)
+end
+local function espColor(name)
   if _G.RB_CFG_ESP_RAINBOW then
     return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)
   end
+  if name and _G.RB_CFG_ESP_ITEMCOLORS ~= false then return nameColor(tostring(name)) end
   return COLORS[_G.RB_CFG_ESP_COLOR or "Red"] or COLORS.Red
 end
-local function espFill()
-  local o = tonumber(_G.RB_CFG_ESP_FILL) or 0.25
-  return 1 - math.clamp(o, 0, 0.95)
+local function espRange()
+  return tonumber(_G.RB_CFG_ESP_RANGE) or 600
 end
 """
 
 sect("ESP", "Targets")
-add(id="esp_players", type="toggle", tab="ESP", label="ESP: players (box + fill + glow + skeleton)",
-    description="Boxes with fill, glow, health bar, skeleton lines, name + distance", default=False,
+add(id="esp_players", type="toggle", tab="ESP", label="ESP: players (glow + box + skeleton + health)",
+    description="Highlight through walls + box fitted to full body + skeleton lines + health bar + name", default=False,
     onEnable=ESP_COMMON + r"""
 local gui = _G.RB_ESP_PLAYERS
 if not gui or not gui.Parent then
@@ -1174,28 +1260,29 @@ if not gui or not gui.Parent then
   _G.RB_ESP_PLAYERS = gui
 end
 local slots = {}
-local function makeLine(parent)
+local function mkLine()
   local f = Instance.new("Frame"); f.BackgroundColor3 = Color3.fromRGB(255, 255, 255); f.BorderSizePixel = 0
-  f.AnchorPoint = Vector2.new(0.5, 0.5); f.Visible = false; f.Parent = parent
+  f.AnchorPoint = Vector2.new(0.5, 0.5); f.Visible = false; f.Parent = gui; f.ZIndex = 5
   return f
 end
 local function makeSlot()
-  local holder = Instance.new("Frame"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui
+  local holder = Instance.new("Frame"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui; holder.ZIndex = 2
   local fill = Instance.new("Frame"); fill.Size = UDim2.fromScale(1, 1); fill.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-  fill.BackgroundTransparency = 0.75; fill.BorderSizePixel = 0; fill.Parent = holder
-  local glow = Instance.new("Frame"); glow.BackgroundTransparency = 1; glow.Size = UDim2.fromScale(1, 1); glow.BorderSizePixel = 0; glow.Parent = holder
-  local gst = Instance.new("UIStroke"); gst.Thickness = 5; gst.Transparency = 0.55; gst.Parent = glow
-  local bx = Instance.new("Frame"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1); bx.BorderSizePixel = 0; bx.Parent = holder
+  fill.BackgroundTransparency = 0.75; fill.BorderSizePixel = 0; fill.Parent = holder; fill.ZIndex = 2
+  local bx = Instance.new("Frame"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1); bx.BorderSizePixel = 0; bx.Parent = holder; bx.ZIndex = 3
   local st = Instance.new("UIStroke"); st.Thickness = 1.6; st.Transparency = 0.05; st.Parent = bx
   local barBg = Instance.new("Frame"); barBg.Size = UDim2.new(0, 3, 1, 0); barBg.Position = UDim2.new(0, -6, 0, 0)
-  barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = holder
+  barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = holder; barBg.ZIndex = 3
   local bar = Instance.new("Frame"); bar.Size = UDim2.new(1, 0, 1, 0); bar.AnchorPoint = Vector2.new(0, 1)
   bar.Position = UDim2.new(0, 0, 1, 0); bar.BackgroundColor3 = Color3.fromRGB(80, 230, 90); bar.BorderSizePixel = 0; bar.Parent = barBg
-  local tag = Instance.new("TextLabel"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 120, 0, 16)
-  tag.Position = UDim2.new(0.5, -60, 0, -18); tag.TextSize = 12; tag.Font = Enum.Font.Code
-  tag.TextStrokeTransparency = 0.3; tag.Parent = holder
-  local lines = { makeLine(holder), makeLine(holder), makeLine(holder), makeLine(holder), makeLine(holder) }
-  return { holder = holder, fill = fill, glow = glow, gst = gst, bx = bx, st = st, bar = bar, tag = tag, lines = lines }
+  local tag = Instance.new("TextLabel"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 140, 0, 16)
+  tag.Position = UDim2.new(0.5, -70, 0, -18); tag.TextSize = 12; tag.Font = Enum.Font.GothamBold
+  tag.TextStrokeTransparency = 0.3; tag.Parent = holder; tag.ZIndex = 4
+  local lines = {}
+  for i = 1, 6 do lines[i] = mkLine() end
+  local hl = Instance.new("Highlight"); hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+  hl.FillTransparency = 0.72; hl.OutlineTransparency = 0; hl.Parent = gui; hl.Enabled = false
+  return { holder = holder, fill = fill, bx = bx, st = st, bar = bar, tag = tag, lines = lines, hl = hl, char = nil }
 end
 local function lineBetween(f, a, b, color)
   if not a or not b then f.Visible = false return end
@@ -1208,16 +1295,40 @@ local function lineBetween(f, a, b, color)
   f.Rotation = math.deg(math.atan2(dy, dx))
   f.BackgroundColor3 = color
 end
+local function bboxScreen(cam, char)
+  local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+  local any = false
+  for _, part in ipairs(char:GetDescendants()) do
+    if part:IsA("BasePart") and part.Transparency < 1 then
+      local cf, sz = part.CFrame, part.Size
+      for _, sx in ipairs({ -0.5, 0.5 }) do
+        for _, sy in ipairs({ -0.5, 0.5 }) do
+          for _, szn in ipairs({ -0.5, 0.5 }) do
+            local w = cf * Vector3.new(sx * sz.X, sy * sz.Y, szn * sz.Z)
+            local sp, on = cam:WorldToViewportPoint(w)
+            if sp.Z > 0 and on then
+              any = true
+              if sp.X < minX then minX = sp.X end
+              if sp.X > maxX then maxX = sp.X end
+              if sp.Y < minY then minY = sp.Y end
+              if sp.Y > maxY then maxY = sp.Y end
+            end
+          end
+        end
+      end
+    end
+  end
+  if not any then return nil end
+  return minX, minY, maxX, maxY
+end
 _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(function()
   local plrs = game:GetService("Players")
   local cam = workspace.CurrentCamera
   local me = hrp()
   local n = 0
-  local color = espColor()
-  local fillT = espFill()
-  local glowOn = _G.RB_CFG_ESP_GLOW ~= false
+  local fillT = 1 - math.clamp(tonumber(_G.RB_CFG_ESP_FILL) or 0.25, 0, 0.95)
   local skelOn = _G.RB_CFG_ESP_SKEL ~= false
-  local range = tonumber(_G.RB_CFG_ESP_RANGE) or 300
+  local range = espRange()
   if cam then
     for _, p in ipairs(plrs:GetPlayers()) do
       if p ~= plr and p.Character then
@@ -1225,37 +1336,37 @@ _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(functi
         local h = p.Character:FindFirstChildOfClass("Humanoid")
         local dist = me and r and (r.Position - me.Position).Magnitude or 0
         if r and h and h.Health > 0 and dist <= range then
-          local ok1, top = pcall(function() return cam:WorldToViewportPoint(r.Position + Vector3.new(0, 2.4, 0)) end)
-          local ok2, bot = pcall(function() return cam:WorldToViewportPoint(r.Position - Vector3.new(0, 3.0, 0)) end)
-          if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then
+          local minX, minY, maxX, maxY = bboxScreen(cam, p.Character)
+          if minX then
             n = n + 1
             local it = slots[n]
             if not it then it = makeSlot(); slots[n] = it end
-            local bh = math.clamp(math.abs(bot.Y - top.Y), 24, 400)
-            local bw = math.clamp(bh * 0.42, 14, 220)
-            local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2
+            local color = espColor(p.Name)
+            local w, bh = maxX - minX, maxY - minY
             it.holder.Visible = true
-            it.holder.Position = UDim2.new(0, cx - bw / 2, 0, cy - bh / 2)
-            it.holder.Size = UDim2.fromOffset(bw, bh)
+            it.holder.Position = UDim2.new(0, minX, 0, minY)
+            it.holder.Size = UDim2.fromOffset(w, bh)
             it.fill.BackgroundTransparency = fillT
             it.st.Color = color
-            it.glow.Visible = glowOn
-            it.gst.Color = color
-            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)
-            it.bar.Size = UDim2.new(1, 0, ratio, 0)
             it.tag.TextColor3 = color
             it.tag.Text = string.format("%s %d [%d]", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(dist + 0.5))
+            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)
+            it.bar.Size = UDim2.new(1, 0, ratio, 0)
+            if it.hl.Adornee ~= p.Character then it.hl.Adornee = p.Character end
+            it.hl.Enabled = true
+            it.hl.FillColor = color
+            it.hl.OutlineColor = color
             local L = it.lines
             if skelOn then
               local function sp(name)
                 local part = p.Character:FindFirstChild(name)
                 if part and part:IsA("BasePart") then
-                  local okp, sv, on = pcall(function() return cam:WorldToViewportPoint(part.Position) end)
-                  if okp and on and sv.Z > 0 then return sv end
+                  local sv, on = cam:WorldToViewportPoint(part.Position)
+                  if sv.Z > 0 and on then return sv end
                 end
               end
               local head = sp("Head")
-              local torso = sp("UpperTorso") or sp("Torso")
+              local torso = sp("UpperTorso") or sp("Torso") or sp("LowerTorso")
               local la = sp("LeftUpperArm") or sp("Left Arm")
               local ra = sp("RightUpperArm") or sp("Right Arm")
               local ll = sp("LeftUpperLeg") or sp("Left Leg")
@@ -1265,6 +1376,7 @@ _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(functi
               lineBetween(L[3], torso, ra, color)
               lineBetween(L[4], torso, ll, color)
               lineBetween(L[5], torso, rl, color)
+              L[6].Visible = false
             else
               for _, ln in ipairs(L) do ln.Visible = false end
             end
@@ -1273,13 +1385,17 @@ _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(functi
       end
     end
   end
-  for i = n + 1, #slots do slots[i].holder.Visible = false end
+  for i = n + 1, #slots do
+    slots[i].holder.Visible = false
+    slots[i].hl.Enabled = false
+    for _, ln in ipairs(slots[i].lines) do ln.Visible = false end
+  end
 end)
 """,
     onDisable=r"if _G.RB_C_esp_players then pcall(function() _G.RB_C_esp_players:Disconnect() end) _G.RB_C_esp_players = nil end if _G.RB_ESP_PLAYERS then pcall(function() _G.RB_ESP_PLAYERS:Destroy() end) _G.RB_ESP_PLAYERS = nil end")
 
-add(id="esp_drops", type="toggle", tab="ESP", label="ESP: drops (boxes)",
-    description="Boxes with item name and distance on Workspace.Drops", default=False,
+add(id="esp_drops", type="toggle", tab="ESP", label="ESP: drops (glow through walls + names)",
+    description="Highlight glow on drops with name + distance label; per-item colours", default=False,
     onEnable=ESP_COMMON + r"""
 local function partOf(d)
   if d:IsA("BasePart") then return d end
@@ -1293,55 +1409,51 @@ if not gui or not gui.Parent then
 end
 local slots = {}
 local function makeSlot()
-  local holder = Instance.new("Frame"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui
-  local fill = Instance.new("Frame"); fill.Size = UDim2.fromScale(1, 1); fill.BackgroundColor3 = Color3.fromRGB(0, 0, 0); fill.BorderSizePixel = 0; fill.Parent = holder
-  local bx = Instance.new("Frame"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1); bx.BorderSizePixel = 0; bx.Parent = holder
-  local st = Instance.new("UIStroke"); st.Thickness = 1.5; st.Transparency = 0.1; st.Parent = bx
-  local tag = Instance.new("TextLabel"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 80, 0, 14)
-  tag.Position = UDim2.new(0.5, -40, 0, -16); tag.TextSize = 11; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder
-  return { holder = holder, fill = fill, bx = bx, st = st, tag = tag }
+  local hl = Instance.new("Highlight"); hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+  hl.FillTransparency = 0.6; hl.OutlineTransparency = 0; hl.Parent = gui; hl.Enabled = false
+  local bb = Instance.new("BillboardGui"); bb.AlwaysOnTop = true; bb.Size = UDim2.fromOffset(120, 18)
+  bb.StudsOffset = Vector3.new(0, 2, 0); bb.Enabled = false; bb.Parent = gui
+  local lab = Instance.new("TextLabel"); lab.BackgroundTransparency = 1; lab.Size = UDim2.fromScale(1, 1)
+  lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextStrokeTransparency = 0.25; lab.Parent = bb
+  return { hl = hl, bb = bb, lab = lab, part = nil }
 end
-local cam = workspace.CurrentCamera
 _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function()
   local drops = workspace:FindFirstChild("Drops")
   local root = hrp(); local rp = root and root.Position
   local n = 0
-  local color = espColor()
-  local fillT = espFill()
-  if drops and cam then
+  local range = espRange()
+  if drops and rp then
     for _, d in ipairs(drops:GetChildren()) do
-      if n >= 60 then break end
       local part = partOf(d)
       if part then
-        local p = part.Position
-        local ok1, top = pcall(function() return cam:WorldToViewportPoint(p + Vector3.new(0, 1.5, 0)) end)
-        local ok2, bot = pcall(function() return cam:WorldToViewportPoint(p - Vector3.new(0, 1.5, 0)) end)
-        if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then
+        local dist = (part.Position - rp).Magnitude
+        if dist <= range then
           n = n + 1
-          local it = slots[n]
-          if not it then it = makeSlot(); slots[n] = it end
-          it.holder.Visible = true
-          local h = math.clamp(math.abs(bot.Y - top.Y), 16, 260)
-          local w = math.clamp(h * 0.6, 16, 150)
-          local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2
-          it.holder.Position = UDim2.new(0, cx - w / 2, 0, cy - h / 2)
-          it.holder.Size = UDim2.fromOffset(w, h)
-          it.fill.BackgroundTransparency = fillT
-          it.st.Color = color
-          it.tag.TextColor3 = color
-          local dist = rp and (p - rp).Magnitude or 0
-          it.tag.Text = string.format("%s [%d]", tostring(d.Name), math.floor(dist + 0.5))
+          local it = slots[n]; if not it then it = makeSlot(); slots[n] = it end
+          local color = espColor(d.Name)
+          it.hl.Enabled = true
+          if it.hl.Adornee ~= part then it.hl.Adornee = part end
+          it.hl.FillColor = color
+          it.hl.OutlineColor = color
+          if it.bb.Adornee ~= part then it.bb.Adornee = part end
+          it.bb.Enabled = true
+          it.lab.TextColor3 = color
+          it.lab.Text = string.format("%s [%d]", tostring(d.Name), math.floor(dist + 0.5))
+          it.part = part
         end
       end
     end
   end
-  for i = n + 1, #slots do slots[i].holder.Visible = false end
+  for i = n + 1, #slots do
+    slots[i].hl.Enabled = false
+    slots[i].bb.Enabled = false
+  end
 end)
 """,
     onDisable=r"if _G.RB_C_esp_drops then pcall(function() _G.RB_C_esp_drops:Disconnect() end) _G.RB_C_esp_drops = nil end if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end")
 
-add(id="esp_nodes", type="toggle", tab="ESP", label="ESP: resource nodes (kind + distance)",
-    description="Labels on tree / rock / ore / crystal nodes from PlanetNodes", default=False,
+add(id="esp_nodes", type="toggle", tab="ESP", label="ESP: resource nodes (glow + name labels)",
+    description="Highlight glow + floating label on resource nodes within range", default=False,
     onEnable=ESP_COMMON + r"""
 local PN = require(game:GetService("ReplicatedStorage").Shared.PlanetNodes)
 local gui = _G.RB_ESP_NODES
@@ -1351,55 +1463,75 @@ if not gui or not gui.Parent then
   _G.RB_ESP_NODES = gui
 end
 local slots = {}
-local function makeSlot()
-  local l = Instance.new("TextLabel"); l.BackgroundTransparency = 1; l.Size = UDim2.fromOffset(110, 14)
-  l.TextSize = 11; l.Font = Enum.Font.Code; l.TextStrokeTransparency = 0.4; l.Visible = false; l.Parent = gui
-  return l
+local function firstPart(v)
+  if v.parts then
+    for _, e in ipairs(v.parts) do
+      local p = e.part or e
+      if typeof(p) == "Instance" and p:IsA("BasePart") and p.Parent then return p end
+    end
+  end
 end
-local cam = workspace.CurrentCamera
+local function makeSlot()
+  local hl = Instance.new("Highlight"); hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+  hl.FillTransparency = 0.65; hl.OutlineTransparency = 0.05; hl.Parent = gui; hl.Enabled = false
+  local bb = Instance.new("BillboardGui"); bb.AlwaysOnTop = true; bb.Size = UDim2.fromOffset(120, 18)
+  bb.StudsOffset = Vector3.new(0, 3, 0); bb.Enabled = false; bb.Parent = gui
+  local lab = Instance.new("TextLabel"); lab.BackgroundTransparency = 1; lab.Size = UDim2.fromScale(1, 1)
+  lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextStrokeTransparency = 0.25; lab.Parent = bb
+  return { hl = hl, bb = bb, lab = lab }
+end
 _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function()
-  local root = hrp(); local rp = root and root.Position; local n = 0
-  local color = espColor()
-  if cam and rp then
+  local root = hrp(); local rp = root and root.Position
+  local n = 0
+  local range = espRange()
+  if rp then
     local want = _G.RB_CFG_NODE_KIND or "tree"
-    local range = tonumber(_G.RB_CFG_ESP_RANGE) or 300
+    local perItem = _G.RB_CFG_ESP_ITEMCOLORS ~= false
     for id, v in pairs(PN.live) do
-      if n >= 50 then break end
+      if n >= 120 then break end
       if v.node and (want == "All" or v.node.kind == want) then
-        local pos = v.node.cf.Position
-        local d = (pos - rp).Magnitude
-        if d < range then
-          local sp, on = cam:WorldToViewportPoint(pos)
-          if on then
+        local dist = (v.node.cf.Position - rp).Magnitude
+        if dist <= range then
+          local part = firstPart(v)
+          if part then
             n = n + 1
             local it = slots[n]; if not it then it = makeSlot(); slots[n] = it end
-            it.Visible = true
-            it.Position = UDim2.new(0, sp.X - 55, 0, sp.Y - 16)
-            it.TextColor3 = color
-            it.Text = string.format("%s [%d]", tostring(v.node.kind), math.floor(d))
+            local color = KIND_COLORS[v.node.kind] or Color3.fromRGB(255, 255, 255)
+            if _G.RB_CFG_ESP_RAINBOW then color = espColor(nil) elseif not perItem then color = espColor(nil) end
+            it.hl.Enabled = true
+            if it.hl.Adornee ~= part then it.hl.Adornee = part end
+            it.hl.FillColor = color
+            it.hl.OutlineColor = color
+            it.bb.Enabled = true
+            if it.bb.Adornee ~= part then it.bb.Adornee = part end
+            it.lab.TextColor3 = color
+            it.lab.Text = string.format("%s [%d]", tostring(v.node.kind), math.floor(dist + 0.5))
           end
         end
       end
     end
   end
-  for i = n + 1, #slots do slots[i].Visible = false end
+  for i = n + 1, #slots do
+    slots[i].hl.Enabled = false
+    slots[i].bb.Enabled = false
+  end
 end)
 """,
     onDisable=r"if _G.RB_C_esp_nodes then pcall(function() _G.RB_C_esp_nodes:Disconnect() end) _G.RB_C_esp_nodes = nil end if _G.RB_ESP_NODES then pcall(function() _G.RB_ESP_NODES:Destroy() end) _G.RB_ESP_NODES = nil end")
 
 sect("ESP", "Style")
-add(id="esp_fill", type="slider", tab="ESP", label="Box fill opacity", description="Black fill inside ESP boxes", min=0, max=0.9, step=0.05, default=0.25,
+add(id="esp_fill", type="slider", tab="ESP", label="Box fill opacity", description="Black fill inside player ESP boxes", min=0, max=0.9, step=0.05, default=0.25,
     onChange=r"_G.RB_CFG_ESP_FILL = _G.RB_LAST_VALUE")
-add(id="esp_glow", type="toggle", tab="ESP", label="Glow outline", default=True,
-    onEnable=r"_G.RB_CFG_ESP_GLOW = true", onDisable=r"_G.RB_CFG_ESP_GLOW = false")
 add(id="esp_skeleton", type="toggle", tab="ESP", label="Skeleton lines (players)", default=True,
     onEnable=r"_G.RB_CFG_ESP_SKEL = true", onDisable=r"_G.RB_CFG_ESP_SKEL = false")
-add(id="esp_color", type="dropdown", tab="ESP", label="ESP color", default="Red",
+add(id="esp_item_colors", type="toggle", tab="ESP", label="Per-item / per-kind colours", description="Different colour for each item name / node kind", default=True,
+    onEnable=r"_G.RB_CFG_ESP_ITEMCOLORS = true", onDisable=r"_G.RB_CFG_ESP_ITEMCOLORS = false")
+add(id="esp_color", type="dropdown", tab="ESP", label="ESP color (when per-item off / rainbow off)", default="Red",
     options=["Red", "Orange", "Gold", "White", "Cyan", "Purple"],
     onChange=r"_G.RB_CFG_ESP_COLOR = _G.RB_LAST_VALUE")
 add(id="esp_rainbow", type="toggle", tab="ESP", label="Rainbow ESP", description="Cycles the ESP color", default=False,
     onEnable=r"_G.RB_CFG_ESP_RAINBOW = true", onDisable=r"_G.RB_CFG_ESP_RAINBOW = false")
-add(id="esp_range", type="slider", tab="ESP", label="ESP range", min=50, max=800, step=10, default=300,
+add(id="esp_range", type="slider", tab="ESP", label="ESP range", min=50, max=2000, step=25, default=600,
     onChange=r"_G.RB_CFG_ESP_RANGE = _G.RB_LAST_VALUE")
 
 
@@ -1418,6 +1550,7 @@ def lua_literal(o):
     if isinstance(o, dict):
         return "{" + ",".join("[%s]=%s" % (lua_literal(k), lua_literal(v)) for k, v in o.items()) + "}"
     return lua_literal(str(o))
+
 
 def main():
     with open(FEATURES_FILE, "w", encoding="utf-8") as f:

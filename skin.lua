@@ -977,6 +977,8 @@ function Panel.BuildGui(parent)
 	expose("show",function() gui.Enabled=true fit() end)
 	expose("hide",hide)
 	expose("destroy",function() cleanup() gui:Destroy() end)
+	api.gui = gui
+	api.window = win
 	return api
 end
 
