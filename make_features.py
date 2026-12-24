@@ -176,11 +176,21 @@ local function travelTo(dest, speed)
     local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
     local gy = groundYAt(np.X, np.Z, cur.Y)
     if gy and math.abs(gy - g0) > 3.0 then
-      if type(_G.RB.log) == "function" then _G.RB.log("travel: terrain steep - walking (safe MoveTo)") end
-      return walkMoveTo(dest)
+      local tgtY = gy + 3
+      local dy = tgtY - cur.Y
+      local climbSpeed = 10
+      if math.abs(dy) > 3.0 then
+        if type(_G.RB.log) == "function" then _G.RB.log("travel: steep - slow climb/descend") end
+        np = Vector3.new(cur.X, cur.Y + math.clamp(dy, -climbSpeed * dtStep, climbSpeed * dtStep), cur.Z)
+        pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+      else
+        np = Vector3.new(np.X, tgtY, np.Z)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
+      end
+    else
+      if gy then np = Vector3.new(np.X, gy + 3, np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
+      pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     end
-    if gy then np = Vector3.new(np.X, cur.Y + (gy - g0), np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
-    pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
     task.wait()
     local after = hrp()
@@ -2290,11 +2300,21 @@ local function travelToPos(dest)
     local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
     local gy = groundYAt(np.X, np.Z, cur.Y)
     if gy and math.abs(gy - g0) > 3.0 then
-      if type(_G.RB.log) == "function" then _G.RB.log("gear travel: terrain steep - walking (safe MoveTo)") end
-      return walkMoveToPos(dest)
+      local tgtY = gy + 3
+      local dy = tgtY - cur.Y
+      local climbSpeed = 10
+      if math.abs(dy) > 3.0 then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear travel: steep - slow climb/descend") end
+        np = Vector3.new(cur.X, cur.Y + math.clamp(dy, -climbSpeed * dtStep, climbSpeed * dtStep), cur.Z)
+        pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+      else
+        np = Vector3.new(np.X, tgtY, np.Z)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
+      end
+    else
+      if gy then np = Vector3.new(np.X, gy + 3, np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
+      pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     end
-    if gy then np = Vector3.new(np.X, cur.Y + (gy - g0), np.Z) else np = Vector3.new(np.X, cur.Y, np.Z) end
-    pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
     task.wait()
     local after = root()
