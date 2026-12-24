@@ -30,6 +30,35 @@ local function firePrompt(p)
   task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))
   pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)
 end
+local function ourGuis()
+  local list, seen = {}, {}
+  local roots = {}
+  pcall(function() if gethui then roots[#roots + 1] = gethui() end end)
+  pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
+  pcall(function() roots[#roots + 1] = plr:FindFirstChild("PlayerGui") end)
+  for _, root in ipairs(roots) do
+    if root then
+      for _, g in ipairs(root:GetChildren()) do
+        if g:IsA("ScreenGui") and not seen[g] and (g.Name == "CinderPanel" or string.sub(g.Name, 1, 2) == "RB") then
+          seen[g] = true
+          list[#list + 1] = g
+        end
+      end
+    end
+  end
+  return list
+end
+local function clickWorld()
+  if type(mouse1click) ~= "function" then return false end
+  local gs = ourGuis()
+  local st = {}
+  for _, g in ipairs(gs) do st[#st + 1] = { g = g, en = g.Enabled }; pcall(function() g.Enabled = false end) end
+  task.wait(0.02)
+  local ok = pcall(mouse1click)
+  task.wait(0.02)
+  for _, x in ipairs(st) do pcall(function() x.g.Enabled = x.en end) end
+  return ok
+end
 """
 
 REQUIRE_PN = r"""
@@ -55,18 +84,38 @@ add(id="farm_kind", type="dropdown", tab="FARM", label="Gather node kind",
     default="tree", options=["tree", "rock", "ore", "crystal", "fiber", "food", "crop", "All"],
     onChange=r"_G.RB_CFG_NODE_KIND = _G.RB_LAST_VALUE")
 
-add(id="farm_auto_gather", type="toggle", tab="FARM", label="Auto gather nodes (hit / pick)",
-    description="Teleports to nearest node of the selected kind and hits it",
+add(id="farm_auto_gather", type="toggle", tab="FARM", label="Auto gather nodes (real swing / prompts)",
+    description="Teleports to the nearest node of the selected kind, faces it and performs a REAL swing (client hit fx + server hit) then collects drops",
     default=False,
     onEnable=COMMON + REQUIRE_PN + r"""
 local function kindOk(kind)
   local want = _G.RB_CFG_NODE_KIND or "tree"
   return want == "All" or kind == tostring(want)
 end
+local function pickDrops(root, maxN)
+  local drops = workspace:FindFirstChild("Drops")
+  if not drops then return end
+  local flt = _G.RB_CFG_DROP_FILTER or "All"
+  local n = 0
+  for _, d in ipairs(drops:GetChildren()) do
+    if n >= (maxN or 2) then break end
+    if flt == "All" or tostring(d.Name) == tostring(flt) then
+      local part = partOf(d)
+      if part and (part.Position - root.Position).Magnitude < 350 then
+        root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))
+        task.wait(0.08)
+        pcall(function() Gather:FireServer("take", part) end)
+        task.wait(0.12)
+        n = n + 1
+      end
+    end
+  end
+end
 _G.RB_T_farm_gather = task.spawn(function()
   while true do
     local root = hrp()
     if root then
+      if _G.RB_CFG_GATHER_PICKUP ~= false then pickDrops(root, 2) end
       local best, bestd = nil, 1e9
       for id, v in pairs(PN.live) do
         if v.node and kindOk(v.node.kind) then
@@ -76,17 +125,24 @@ _G.RB_T_farm_gather = task.spawn(function()
       end
       if best then
         local node = best.node
-        root.CFrame = CFrame.new(node.cf.Position + Vector3.new(0, 4, 0))
-        task.wait(0.16)
+        local pos = node.cf.Position
+        local ch = char()
+        local carrying = ch and ch:GetAttribute("Carrying")
+        if carrying and carrying ~= 0 and carrying ~= false then
+          pcall(function() Gather:FireServer("drop", true) end)
+          task.wait(0.45)
+        end
+        local stand = pos + node.cf.LookVector * 2.6 + Vector3.new(0, 3, 0)
+        root.CFrame = CFrame.lookAt(stand, pos)
+        task.wait(0.14)
         local kind = node.kind
         if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
-          local ch = char()
-          if ch and (tonumber(ch:GetAttribute("Carrying")) or 0) > 0 then
-            pcall(function() Gather:FireServer("drop", true) end)
-            task.wait(0.45)
+          if type(mouse1click) == "function" then
+            clickWorld()
+          else
+            pcall(function() game:GetService("ReplicatedStorage").Remotes.AnimAction:FireServer("ToolSwing") end)
+            pcall(function() Gather:FireServer("hit", node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
           end
-          local power = tonumber(_G.RB_CFG_HITPOWER) or 3
-          pcall(function() Gather:FireServer("hit", node.id, power) end)
         else
           for _, d in ipairs(workspace:GetDescendants()) do
             if d:IsA("ProximityPrompt") and d.Enabled then
@@ -96,7 +152,7 @@ _G.RB_T_farm_gather = task.spawn(function()
           end
         end
         local delay = (tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000
-        task.wait(delay + math.random() * 0.1)
+        task.wait(delay + math.random() * 0.08)
       else
         task.wait(0.4)
       end
@@ -107,6 +163,10 @@ _G.RB_T_farm_gather = task.spawn(function()
 end)
 """,
     onDisable=r"if _G.RB_T_farm_gather then pcall(task.cancel, _G.RB_T_farm_gather) _G.RB_T_farm_gather = nil end")
+
+add(id="farm_gather_pickup", type="toggle", tab="FARM", label="Gather: auto pick up drops too",
+    description="While auto gather is on, takes nearby drops before moving to the next node", default=True,
+    onEnable=r"_G.RB_CFG_GATHER_PICKUP = true", onDisable=r"_G.RB_CFG_GATHER_PICKUP = false")
 
 add(id="farm_auto_prompts", type="toggle", tab="FARM", label="Auto fire nearby pick / harvest prompts",
     description="Berries, crops, reeds - fires Pick up / Pick berries / Harvest prompts near you",
@@ -207,45 +267,26 @@ end
 """)
 
 sect("FARM", "Jobs")
-add(id="farm_auto_job", type="toggle", tab="FARM", label="Auto Job Board (teleport + pick job)",
-    description="Fires the nearest 'Pick a job' prompt", default=False,
+add(id="farm_job_name", type="dropdown", tab="FARM", label="Job to take",
+    description="Fired through the Jobs remote (no walking to the board)", default="Harvester",
+    options=["Harvester", "Engineer", "Farmer", "Hunter", "Tailor", "Warrior", "Barber", "Bounty Hunter"],
+    onChange=r"_G.RB_CFG_JOB = _G.RB_LAST_VALUE")
+
+add(id="farm_auto_job", type="toggle", tab="FARM", label="Take job (remote, instant)",
+    description="Fires Jobs:FireServer('take', job) - toggle on again to re-take", default=False,
     onEnable=COMMON + r"""
-_G.RB_T_farm_job = task.spawn(function()
-  while true do
-    local target = nil
-    for _, d in ipairs(workspace:GetDescendants()) do
-      if d:IsA("ProximityPrompt") and d.Enabled then
-        local at = string.lower(tostring(d.ActionText or ""))
-        if at:find("pick a job") then target = d break end
-      end
-    end
-    if target then
-      local r = hrp()
-      local pp = promptPos(target)
-      if r and pp then r.CFrame = CFrame.new(pp + Vector3.new(0, 5, 0)) end
-      task.wait(0.25)
-      firePrompt(target)
-    end
-    task.wait(5)
-  end
-end)
+local Jobs = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Jobs")
+local job = _G.RB_CFG_JOB or "Harvester"
+pcall(function() Jobs:FireServer("take", job) end)
+if type(_G.RB.log) == "function" then _G.RB.log("job: take " .. job) end
 """,
-    onDisable=r"if _G.RB_T_farm_job then pcall(task.cancel, _G.RB_T_farm_job) _G.RB_T_farm_job = nil end")
+    onDisable=r"")
 
 # ------------------------------------------------------------------ COMBAT
 sect("COMBAT", "Attacks")
-add(id="combat_auto_swing", type="toggle", tab="COMBAT", label="Auto swing (equipped tool)",
-    description="Activates the equipped tool and clicks only when the cursor is not over the panel", default=False,
+add(id="combat_auto_swing", type="toggle", tab="COMBAT", label="Auto swing (equipped tool, real click)",
+    description="Equips a tool and performs real left-click swings with the panel briefly hidden", default=False,
     onEnable=COMMON + r"""
-local UIS = game:GetService("UserInputService")
-local function overWin()
-  local ui = _G.RB_UI
-  local win = ui and ui.api and ui.api.window
-  if not win or not win.Parent then return false end
-  local mp = UIS:GetMouseLocation()
-  local ap, as = win.AbsolutePosition, win.AbsoluteSize
-  return mp.X >= ap.X and mp.Y >= ap.Y and mp.X <= ap.X + as.X and mp.Y <= ap.Y + as.Y
-end
 _G.RB_T_combat_swing = task.spawn(function()
   while true do
     local c = char(); local h = hum()
@@ -254,26 +295,25 @@ _G.RB_T_combat_swing = task.spawn(function()
       if not tool then
         local bp = plr:FindFirstChild("Backpack")
         tool = bp and bp:FindFirstChildWhichIsA("Tool")
-        if tool then pcall(function() h:EquipTool(tool) end) end
+        if tool then pcall(function() h:EquipTool(tool) end) task.wait(0.15) end
       end
       if tool then
+        clickWorld()
         pcall(function() tool:Activate() end)
-        if type(mouse1click) == "function" and not overWin() then pcall(mouse1click) end
       end
     end
-    task.wait(0.3 + math.random() * 0.15)
+    task.wait(0.3 + math.random() * 0.12)
   end
 end)
 """,
     onDisable=r"if _G.RB_T_combat_swing then pcall(task.cancel, _G.RB_T_combat_swing) _G.RB_T_combat_swing = nil end")
 
-add(id="combat_auto_punch", type="toggle", tab="COMBAT", label="Auto punch (remote - no mouse clicks)",
-    description="Fires the punch action directly; never clicks the UI", default=False,
+add(id="combat_auto_punch", type="toggle", tab="COMBAT", label="Auto punch (real click, panel hidden)",
+    description="Performs real left clicks so punches count like manual input", default=False,
     onEnable=COMMON + r"""
-local AnimAction = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):FindFirstChild("AnimAction")
 _G.RB_T_combat_punch = task.spawn(function()
   while true do
-    pcall(function() if AnimAction then AnimAction:FireServer("PunchJab") end end)
+    clickWorld()
     task.wait((tonumber(_G.RB_CFG_PUNCH_DELAY) or 180) / 1000)
   end
 end)
@@ -303,8 +343,8 @@ _G.RB_T_combat_aura = task.spawn(function()
         end
       end
       if best then
-        local tool = h:FindFirstChildOfClass("Tool")
-        if tool then pcall(function() tool:Activate() end) end
+        pcall(function() r.CFrame = CFrame.lookAt(r.Position, best.Position) end)
+        clickWorld()
       end
     end
     task.wait(0.25 + math.random() * 0.1)
@@ -313,80 +353,166 @@ end)
 """,
     onDisable=r"if _G.RB_T_combat_aura then pcall(task.cancel, _G.RB_T_combat_aura) _G.RB_T_combat_aura = nil end")
 
-add(id="combat_ranged", type="toggle", tab="COMBAT", label="Ranged aimbot (spear / bow / guns)",
-    description="Camera-aims the nearest player and activates the ranged tool", default=False,
-    onEnable=COMMON + r"""
+AIM_CORE = r"""
 local plrs = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
 local RS = game:GetService("RunService")
-local function step()
-  local cam = workspace.CurrentCamera
-  local me = hrp()
-  if not cam or not me then return end
+local KEYMAP = { R = Enum.KeyCode.R, T = Enum.KeyCode.T, Q = Enum.KeyCode.Q, E = Enum.KeyCode.E, F = Enum.KeyCode.F, C = Enum.KeyCode.C, X = Enum.KeyCode.X, V = Enum.KeyCode.V, G = Enum.KeyCode.G }
+local function aimActive()
+  local k = tostring(_G.RB_CFG_AIM_KEY or "Always")
+  if k == "Always" then return true end
+  if k == "MouseButton2" then return UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end
+  local kc = KEYMAP[k]
+  if not kc then return false end
+  return UIS:IsKeyDown(kc)
+end
+local function findAimTarget(me)
   local range = tonumber(_G.RB_CFG_LOCK_RANGE) or 150
+  local mode = tostring(_G.RB_CFG_AIM_TARGET or "Players")
   local best, bestd = nil, range
-  for _, p in ipairs(plrs:GetPlayers()) do
-    if p ~= plr and p.Character then
-      local pr = p.Character:FindFirstChild("HumanoidRootPart")
-      local ph = p.Character:FindFirstChildOfClass("Humanoid")
-      if pr and ph and ph.Health > 0 then
-        local d = (pr.Position - me.Position).Magnitude
-        if d < bestd then bestd, best = d, pr end
-      end
+  local function consider(c)
+    local pr = c:FindFirstChild("HumanoidRootPart")
+    local ph = c:FindFirstChildOfClass("Humanoid")
+    if pr and ph and ph.Health > 0 then
+      local d = (pr.Position - me.Position).Magnitude
+      if d < bestd then bestd, best = d, pr end
     end
   end
-  if best then
-    pcall(function() cam.CFrame = CFrame.lookAt(cam.CFrame.Position, best.Position) end)
-    local h = hum()
-    local tool = h and h:FindFirstChildOfClass("Tool")
-    if tool then
-      local n = string.lower(tool.Name)
-      if n:find("spear") or n:find("bow") or n:find("gun") or n:find("rifle") or n:find("shoulder") then
-        if not _G.RB_RANGED_NEXT or os.clock() >= _G.RB_RANGED_NEXT then
-          _G.RB_RANGED_NEXT = os.clock() + 0.45
-          pcall(function() tool:Activate() end)
+  if mode == "Players" or mode == "Both" then
+    for _, p in ipairs(plrs:GetPlayers()) do
+      if p ~= plr and p.Character then consider(p.Character) end
+    end
+  end
+  if mode == "Animals" or mode == "Both" then
+    for _, nm in ipairs({ "Animals", "Mobs", "Creatures", "Critters" }) do
+      local folder = workspace:FindFirstChild(nm)
+      if folder then
+        for _, m in ipairs(folder:GetDescendants()) do
+          if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") then consider(m) end
         end
       end
     end
+  end
+  return best
+end
+local lastAimT = os.clock()
+local function aimCamStep()
+  local cam = workspace.CurrentCamera
+  local me = hrp()
+  if not cam or not me then _G.RB_AIM_TARGET = nil return nil, false, cam end
+  if not aimActive() then _G.RB_AIM_TARGET = nil return nil, false, cam end
+  local target = findAimTarget(me)
+  _G.RB_AIM_TARGET = target
+  if target then
+    local now = os.clock()
+    local dt = math.clamp(now - lastAimT, 0.001, 0.1)
+    lastAimT = now
+    local smooth = math.clamp(tonumber(_G.RB_CFG_AIM_SMOOTH) or 12, 1, 30)
+    local desired = CFrame.lookAt(cam.CFrame.Position, target.Position)
+    local alpha = 1 - math.exp(-smooth * dt)
+    cam.CFrame = cam.CFrame:Lerp(desired, alpha)
+  end
+  return target, true, cam
+end
+"""
+
+add(id="combat_ranged", type="toggle", tab="COMBAT", label="Ranged aimbot (spear / bow / guns)",
+    description="Smooth camera aim at target while activation key is held; auto-activates ranged tool", default=False,
+    onEnable=COMMON + AIM_CORE + r"""
+local function step()
+  local target, active = aimCamStep()
+  if not target or not active then return end
+  local h = hum()
+  if not h then return end
+  local tool = h:FindFirstChildOfClass("Tool")
+  local function isRanged(n) n = string.lower(n); return n:find("spear") or n:find("bow") or n:find("gun") or n:find("rifle") or n:find("shoulder") or n:find("blade") end
+  if not (tool and isRanged(tool.Name)) then
+    local bp = plr:FindFirstChild("Backpack")
+    if bp then
+      for _, t in ipairs(bp:GetChildren()) do
+        if t:IsA("Tool") and isRanged(t.Name) then pcall(function() h:EquipTool(t) end) break end
+      end
+    end
+    return
+  end
+  if not _G.RB_RANGED_NEXT or os.clock() >= _G.RB_RANGED_NEXT then
+    _G.RB_RANGED_NEXT = os.clock() + 0.4
+    pcall(function() tool:Activate() end)
+    clickWorld()
   end
 end
 pcall(function() RS:UnbindFromRenderStep("rb_ranged") end)
 RS:BindToRenderStep("rb_ranged", Enum.RenderPriority.Camera.Value + 1, step)
 """,
-    onDisable=r"pcall(function() game:GetService('RunService'):UnbindFromRenderStep('rb_ranged') end)")
+    onDisable=r"pcall(function() game:GetService('RunService'):UnbindFromRenderStep('rb_ranged') end) _G.RB_AIM_TARGET = nil")
 
-add(id="combat_autolock", type="toggle", tab="COMBAT", label="Auto lock target (camera aim)",
-    description="Rotates your CAMERA to keep the nearest player centred - does not move your character", default=False,
-    onEnable=COMMON + r"""
-local plrs = game:GetService("Players")
-local RS = game:GetService("RunService")
+add(id="combat_autolock", type="toggle", tab="COMBAT", label="Auto lock target (smooth camera aim)",
+    description="Smoothly rotates your CAMERA toward the nearest target while the activation key is held", default=False,
+    onEnable=COMMON + AIM_CORE + r"""
 local function step()
-  local cam = workspace.CurrentCamera
-  local me = hrp()
-  if not cam or not me then return end
-  local range = tonumber(_G.RB_CFG_LOCK_RANGE) or 150
-  local best, bestd = nil, range
-  for _, p in ipairs(plrs:GetPlayers()) do
-    if p ~= plr and p.Character then
-      local pr = p.Character:FindFirstChild("HumanoidRootPart")
-      local ph = p.Character:FindFirstChildOfClass("Humanoid")
-      if pr and ph and ph.Health > 0 then
-        local d = (pr.Position - me.Position).Magnitude
-        if d < bestd then bestd, best = d, pr end
-      end
-    end
-  end
-  if best then
-    local eye = cam.CFrame.Position
-    pcall(function() cam.CFrame = CFrame.lookAt(eye, best.Position) end)
-  end
+  aimCamStep()
 end
 pcall(function() RS:UnbindFromRenderStep("rb_autolock") end)
 RS:BindToRenderStep("rb_autolock", Enum.RenderPriority.Camera.Value + 1, step)
 """,
-    onDisable=r"pcall(function() game:GetService('RunService'):UnbindFromRenderStep('rb_autolock') end)")
+    onDisable=r"pcall(function() game:GetService('RunService'):UnbindFromRenderStep('rb_autolock') end) _G.RB_AIM_TARGET = nil")
+
+add(id="combat_aim_key", type="dropdown", tab="COMBAT", label="Aim activation button",
+    description="Hold this button to aim / lock (Always = always on)", default="Always",
+    options=["Always", "R", "T", "Q", "E", "F", "C", "X", "V", "G", "MouseButton2"],
+    onChange=r"_G.RB_CFG_AIM_KEY = _G.RB_LAST_VALUE")
+
+add(id="combat_aim_target", type="dropdown", tab="COMBAT", label="Aim target",
+    description="What the camera lock/aimbot selects", default="Players",
+    options=["Players", "Animals", "Both"],
+    onChange=r"_G.RB_CFG_AIM_TARGET = _G.RB_LAST_VALUE")
+
+add(id="combat_aim_smooth", type="slider", tab="COMBAT", label="Aim smoothness / speed",
+    description="1 = slow smooth drag, 30 = snappy", min=1, max=30, step=1, default=12,
+    onChange=r"_G.RB_CFG_AIM_SMOOTH = _G.RB_LAST_VALUE")
 
 add(id="combat_lockrange", type="slider", tab="COMBAT", label="Lock range", min=20, max=500, step=10, default=150,
     onChange=r"_G.RB_CFG_LOCK_RANGE = _G.RB_LAST_VALUE")
+
+FOV_CODE = r"""
+local plr = game:GetService("Players").LocalPlayer
+local function fovGui()
+  local g = _G.RB_FOV_GUI
+  if g and g.Parent then return g end
+  local parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:FindFirstChild("PlayerGui")
+  g = Instance.new("ScreenGui"); g.Name = "RB_FOV"; g.ResetOnSpawn = false; g.IgnoreGuiInset = true
+  g.Parent = parent
+  local c = Instance.new("Frame"); c.Name = "Circle"; c.AnchorPoint = Vector2.new(0.5, 0.5); c.Position = UDim2.fromScale(0.5, 0.5)
+  c.BackgroundTransparency = 1; c.BorderSizePixel = 0; c.Active = false; c.Parent = g
+  local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(1, 0); corner.Parent = c
+  local st = Instance.new("UIStroke"); st.Thickness = 2; st.Color = Color3.fromRGB(255, 255, 255); st.Transparency = 0.25; st.Parent = c
+  local dot = Instance.new("Frame"); dot.AnchorPoint = Vector2.new(0.5, 0.5); dot.Position = UDim2.fromScale(0.5, 0.5)
+  dot.Size = UDim2.fromOffset(4, 4); dot.BackgroundColor3 = Color3.fromRGB(255, 255, 255); dot.BorderSizePixel = 0; dot.Parent = c
+  local dc = Instance.new("UICorner"); dc.CornerRadius = UDim.new(1, 0); dc.Parent = dot
+  _G.RB_FOV_GUI = g
+  return g
+end
+local function fovDraw()
+  local g = fovGui()
+  local c = g:FindFirstChild("Circle")
+  if c then
+    local sz = math.clamp(tonumber(_G.RB_CFG_FOV_SIZE) or 250, 50, 1000)
+    c.Size = UDim2.fromOffset(sz, sz)
+  end
+end
+"""
+add(id="combat_fov", type="toggle", tab="COMBAT", label="FOV circle (aimbot lock visual)",
+    description="Draws a circle centered on your screen; size set by slider", default=False,
+    onEnable=COMMON + FOV_CODE + r"""
+fovDraw()
+""",
+    onDisable=r"if _G.RB_FOV_GUI then pcall(function() _G.RB_FOV_GUI:Destroy() end) _G.RB_FOV_GUI = nil end")
+
+add(id="combat_fov_size", type="slider", tab="COMBAT", label="FOV circle size", min=50, max=1000, step=10, default=250,
+    onChange=FOV_CODE + r"""
+_G.RB_CFG_FOV_SIZE = _G.RB_LAST_VALUE
+if _G.RB_FOV_GUI and _G.RB_FOV_GUI.Parent then fovDraw() end
+""")
 
 sect("COMBAT", "Movement")
 add(id="combat_noclip", type="toggle", tab="COMBAT", label="Noclip",
@@ -477,14 +603,35 @@ end
 """
 
 sect("PLAYER", "Character")
-add(id="player_speed", type="slider", tab="PLAYER", label="Walk speed", description="Enforced every frame", min=16, max=300, step=1, default=16,
+add(id="player_speed", type="slider", tab="PLAYER", label="Walk speed (CFrame walk)",
+    description="Moves your root by CFrame each frame while moving - bypasses WalkSpeed clamps", min=16, max=300, step=1, default=16,
     onChange=r"""
-local v = _G.RB_LAST_VALUE
+local v = tonumber(_G.RB_LAST_VALUE) or 16
 _G.RB_CFG_SPEED = v
-""" + STAT_LOOP + r"""
+_G.RB_CFG_CFWALK = v
+local plr = game:GetService("Players").LocalPlayer
+local RS = game:GetService("RunService")
 local c = plr.Character
 local h = c and c:FindFirstChildOfClass("Humanoid")
-if h then h.WalkSpeed = v end
+if h then h.WalkSpeed = 16 end
+if v > 16 then
+  if not _G.RB_C_cframewalk then
+    _G.RB_C_cframewalk = RS.Heartbeat:Connect(function(dt)
+      local ch = plr.Character
+      local hh = ch and ch:FindFirstChildOfClass("Humanoid")
+      local r = ch and ch:FindFirstChild("HumanoidRootPart")
+      if hh and r then
+        local md = hh.MoveDirection
+        local sp = tonumber(_G.RB_CFG_CFWALK) or 16
+        if md and md.Magnitude > 0.01 and sp and sp > 16 then
+          r.CFrame = r.CFrame + md.Unit * sp * dt
+        end
+      end
+    end)
+  end
+else
+  if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end
+end
 """)
 
 add(id="player_jump", type="slider", tab="PLAYER", label="Jump power", description="Enforced every frame", min=50, max=500, step=5, default=50,
@@ -504,6 +651,8 @@ _G.RB_CFG_JUMP = 50
 local p = game:GetService("Players").LocalPlayer
 local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 if h then h.WalkSpeed = 16; h.JumpPower = 50 end
+_G.RB_CFG_CFWALK = 16
+if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end
 """)
 
 add(id="player_respawn", type="button", tab="PLAYER", label="Respawn (reset character)",
@@ -683,6 +832,50 @@ end)
 """,
     onDisable=r"if _G.RB_T_build_feed then pcall(task.cancel, _G.RB_T_build_feed) _G.RB_T_build_feed = nil end")
 
+add(id="build_auto_upgrade", type="toggle", tab="BUILD", label="Auto upgrade station (Upgrade to Lv N prompt)",
+    description="Walks to the nearest 'Upgrade to Lv N' prompt (bench / forge / smith) and fires it with E; needs materials", default=False,
+    onEnable=COMMON + r"""
+local function upgradePromptNear(r, maxd)
+  local best, bestd = nil, maxd or 150
+  for _, d in ipairs(workspace:GetDescendants()) do
+    if d:IsA("ProximityPrompt") and d.Enabled then
+      local at = string.lower(tostring(d.ActionText or ""))
+      if at:find("upgrade to lv") then
+        local pp = promptPos(d)
+        if pp then
+          local dist = (pp - r.Position).Magnitude
+          if dist < bestd then bestd, best = dist, d end
+        end
+      end
+    end
+  end
+  return best, bestd
+end
+_G.RB_T_build_upgrade = task.spawn(function()
+  while true do
+    local r = hrp()
+    if r then
+      local pr, dist = upgradePromptNear(r, 150)
+      if pr then
+        local pp = promptPos(pr)
+        if pp and dist > 25 then
+          r.CFrame = CFrame.new(pp + Vector3.new(0, 4, 0))
+          task.wait(0.25)
+        end
+        if type(_G.RB.log) == "function" then _G.RB.log("upgrade: " .. tostring(pr.ActionText)) end
+        firePrompt(pr)
+        task.wait(2.5)
+      else
+        task.wait(1.5)
+      end
+    else
+      task.wait(1)
+    end
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_build_upgrade then pcall(task.cancel, _G.RB_T_build_upgrade) _G.RB_T_build_upgrade = nil end")
+
 add(id="build_prompts", type="toggle", tab="BUILD", label="Auto fire nearby build prompts",
     description="Fires Craft tools / Building plans / Smelt / Hammer prompts when close", default=False,
     onEnable=COMMON + r"""
@@ -813,14 +1006,22 @@ _G.RB_T_traits_reroll = task.spawn(function()
       task.wait(2.5)
     else
       waitSpawnTimer()
+      local function inGame() return plr.Character ~= nil and not plr:GetAttribute("InMenu") end
       if not clickBtn("ENTER") then clickBtn("PLAY") task.wait(1) clickBtn("ENTER") end
-      for _ = 1, 24 do
-        if plr.Character and not plr:GetAttribute("InMenu") then break end
-        task.wait(0.5)
-      end
-      if not (plr.Character and not plr:GetAttribute("InMenu")) then
-        clickBtn("ENTER")
-        task.wait(2)
+      for _ = 1, 14 do if inGame() then break end task.wait(0.5) end
+      if not inGame() then
+        local nation = tonumber(plr:GetAttribute("Nation")) or 2
+        local gender = tostring(plr:GetAttribute("Gender") or "Boy")
+        pcall(function() Remotes:WaitForChild("Analytics"):FireServer("play") end)
+        task.wait(0.35)
+        pcall(function() Remotes:WaitForChild("PickNation"):FireServer(nation, "", gender) end)
+        for _ = 1, 14 do if inGame() then break end task.wait(0.5) end
+        if not inGame() then
+          pcall(function() Remotes:WaitForChild("Analytics"):FireServer("again") end)
+          task.wait(0.3)
+          pcall(function() Remotes:WaitForChild("PickNation"):FireServer(2, "", gender) end)
+          for _ = 1, 10 do if inGame() then break end task.wait(0.5) end
+        end
       end
       task.wait(1)
     end
@@ -911,7 +1112,32 @@ local function root() local c = plr.Character; return c and c:FindFirstChild("Hu
 local function hum() local c = plr.Character; return c and c:FindFirstChildOfClass("Humanoid") end
 local function norm(s) return string.lower(string.gsub(tostring(s or ""), "%s+", "")) end
 local function nameFor(key) local d = defs[key]; return norm(d and d.name or key) end
+local function invCount(key)
+  local inv = _G.RB_INV
+  if type(inv) ~= "table" then return nil end
+  local wantKey = string.lower(tostring(key))
+  local wantName = nameFor(key)
+  local total, found = 0, false
+  local function scan(t, depth)
+    if depth > 5 or type(t) ~= "table" then return end
+    local kk = t.key or t.Key or t.id
+    local nn = t.n or t.count or t.qty or t.amount
+    if type(kk) == "string" and type(nn) == "number" and (string.lower(kk) == wantKey or norm(kk) == wantName) then
+      found = true; total = total + nn; return
+    end
+    local nm = t.name
+    if type(nm) == "string" and type(nn) == "number" and norm(nm) == wantName then found = true; total = total + nn; return end
+    for k, v in pairs(t) do
+      if type(v) == "table" then scan(v, depth + 1)
+      elseif type(k) == "string" and (string.lower(k) == wantKey or norm(k) == wantName) and type(v) == "number" then found = true; total = total + v end
+    end
+  end
+  scan(inv, 0)
+  if found then return total end
+  return 0
+end
 local function hasItem(key)
+  if (invCount(key) or 0) > 0 then return true end
   local nm = nameFor(key)
   local c = plr.Character
   local bp = plr:FindFirstChild("Backpack")
@@ -921,6 +1147,32 @@ local function hasItem(key)
         if t:IsA("Tool") and string.find(norm(t.Name), nm, 1, true) then return true end
       end
     end
+  end
+  return false
+end
+local function upgradeStation(station)
+  local r = root()
+  if not r then return false end
+  tpTo(station)
+  local best, bestd = nil, 80
+  for _, d in ipairs(workspace:GetDescendants()) do
+    if d:IsA("ProximityPrompt") and d.Enabled and string.lower(tostring(d.ActionText or "")):find("upgrade to lv") then
+      local par = d.Parent
+      local pp = par and (par:IsA("BasePart") and par.Position or (par.FindFirstChildWhichIsA and par:FindFirstChildWhichIsA(par, "BasePart") and par:FindFirstChildWhichIsA(par, "BasePart").Position))
+      if pp then
+        local dist = (pp - r.Position).Magnitude
+        if dist < bestd then bestd, best = dist, d end
+      end
+    end
+  end
+  if best then
+    if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, best) else
+      pcall(function() if best.InputHoldBegin then best:InputHoldBegin() end end)
+      task.wait(math.clamp(tonumber(best.HoldDuration) or 0.05, 0.02, 0.4))
+      pcall(function() if best.InputHoldEnd then best:InputHoldEnd() end end)
+    end
+    task.wait(2.0)
+    return true
   end
   return false
 end
@@ -1031,7 +1283,11 @@ ensureItem = function(key, depth)
   if def.cost then
     for _, c in ipairs(def.cost) do
       local mat, qty = c[1], c[2] or 1
-      for _ = 1, math.min(qty, 6) do
+      local have = invCount(mat)
+      local need = qty - (have or 0)
+      local guard = 0
+      for _ = 1, math.max(0, math.min(need, 10)) do
+        guard = guard + 1
         if INGOT_ORE[mat] then ensureItem(mat, depth + 1)
         elseif defs[mat] and defs[mat].cost then ensureItem(mat, depth + 1)
         else gatherRaw(mat) end
@@ -1051,7 +1307,17 @@ ensureItem = function(key, depth)
         end
       end
       if lv < needLv then
-        if type(_G.RB.log) == "function" then _G.RB.log(("%s needs Lv %d %s (have Lv %d) - upgrade the bench first"):format(key, needLv, station, lv)) end
+        if type(_G.RB.log) == "function" then _G.RB.log(("%s needs Lv %d %s (have Lv %d) - trying upgrade prompt"):format(key, needLv, station, lv)) end
+        upgradeStation(station)
+        local folder2 = workspace:FindFirstChild("Buildings")
+        if folder2 then
+          for _, m in ipairs(folder2:GetChildren()) do
+            if string.find(string.lower(m.Name), station, 1, true) then lv = tonumber(m:GetAttribute("Level")) or lv end
+          end
+        end
+        if lv < needLv then
+          if type(_G.RB.log) == "function" then _G.RB.log(("%s still Lv %d/%d - need upgrade materials"):format(station, lv, needLv)) end
+        end
       end
     end
     pcall(function() Gather:FireServer("craft", key) end)
@@ -1122,12 +1388,25 @@ add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft sel
 _G.RB_T_gear_auto = task.spawn(function()
   local t = tierKey()
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
-  for _, key in ipairs(TIERS[t] or {}) do
-    local ok = ensureItem(key, 0)
-    if type(_G.RB.log) == "function" then _G.RB.log("gear auto: " .. key .. " -> " .. (ok and "ok" or "not yet (need mats/bench)")) end
-    task.wait(0.3)
+  local passes, lastDone = 0, -1
+  while true do
+    passes = passes + 1
+    local done = 0
+    for _, key in ipairs(TIERS[t] or {}) do
+      local ok = ensureItem(key, 0)
+      if ok then done = done + 1 end
+      if type(_G.RB.log) == "function" then _G.RB.log("gear auto: " .. key .. " -> " .. (ok and "ok" or "not yet")) end
+      task.wait(0.25)
+    end
+    if type(_G.RB.log) == "function" then _G.RB.log(("gear auto: pass %d %d/%d"):format(passes, done, #(TIERS[t] or {}))) end
+    if done == #(TIERS[t] or {}) then break end
+    if done <= lastDone and passes >= 3 then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear auto: stuck (mats/bench) - stopping; toggle again later") end
+      break
+    end
+    lastDone = done
+    task.wait(1)
   end
-  if type(_G.RB.log) == "function" then _G.RB.log("gear auto: pass done " .. t) end
 end)
 """,
     onDisable=r"if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end")
@@ -1244,14 +1523,17 @@ local function espColor(name)
   if name and _G.RB_CFG_ESP_ITEMCOLORS ~= false then return nameColor(tostring(name)) end
   return COLORS[_G.RB_CFG_ESP_COLOR or "Red"] or COLORS.Red
 end
-local function espRange()
-  return tonumber(_G.RB_CFG_ESP_RANGE) or 600
+local function espRangePlayers()
+  return tonumber(_G.RB_CFG_ESP_RANGE_P) or 600
+end
+local function espRangeNodes()
+  return tonumber(_G.RB_CFG_ESP_RANGE_N) or 600
 end
 """
 
 sect("ESP", "Targets")
-add(id="esp_players", type="toggle", tab="ESP", label="ESP: players (glow + box + skeleton + health)",
-    description="Highlight through walls + box fitted to full body + skeleton lines + health bar + name", default=False,
+add(id="esp_players", type="toggle", tab="ESP", label="ESP: players (glow + box + health)",
+    description="Highlight through walls + box fitted to the character body + health bar + name", default=False,
     onEnable=ESP_COMMON + r"""
 local gui = _G.RB_ESP_PLAYERS
 if not gui or not gui.Parent then
@@ -1260,11 +1542,6 @@ if not gui or not gui.Parent then
   _G.RB_ESP_PLAYERS = gui
 end
 local slots = {}
-local function mkLine()
-  local f = Instance.new("Frame"); f.BackgroundColor3 = Color3.fromRGB(255, 255, 255); f.BorderSizePixel = 0
-  f.AnchorPoint = Vector2.new(0.5, 0.5); f.Visible = false; f.Parent = gui; f.ZIndex = 5
-  return f
-end
 local function makeSlot()
   local holder = Instance.new("Frame"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui; holder.ZIndex = 2
   local fill = Instance.new("Frame"); fill.Size = UDim2.fromScale(1, 1); fill.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
@@ -1278,42 +1555,26 @@ local function makeSlot()
   local tag = Instance.new("TextLabel"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 140, 0, 16)
   tag.Position = UDim2.new(0.5, -70, 0, -18); tag.TextSize = 12; tag.Font = Enum.Font.GothamBold
   tag.TextStrokeTransparency = 0.3; tag.Parent = holder; tag.ZIndex = 4
-  local lines = {}
-  for i = 1, 6 do lines[i] = mkLine() end
   local hl = Instance.new("Highlight"); hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
   hl.FillTransparency = 0.72; hl.OutlineTransparency = 0; hl.Parent = gui; hl.Enabled = false
-  return { holder = holder, fill = fill, bx = bx, st = st, bar = bar, tag = tag, lines = lines, hl = hl, char = nil }
-end
-local function lineBetween(f, a, b, color)
-  if not a or not b then f.Visible = false return end
-  local dx, dy = b.X - a.X, b.Y - a.Y
-  local len = math.sqrt(dx * dx + dy * dy)
-  if len < 2 then f.Visible = false return end
-  f.Visible = true
-  f.Position = UDim2.new(0, (a.X + b.X) / 2, 0, (a.Y + b.Y) / 2)
-  f.Size = UDim2.fromOffset(len, 2)
-  f.Rotation = math.deg(math.atan2(dy, dx))
-  f.BackgroundColor3 = color
+  return { holder = holder, fill = fill, bx = bx, st = st, bar = bar, tag = tag, hl = hl }
 end
 local function bboxScreen(cam, char)
   local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
   local any = false
-  for _, part in ipairs(char:GetDescendants()) do
-    if part:IsA("BasePart") and part.Transparency < 1 then
-      local cf, sz = part.CFrame, part.Size
-      for _, sx in ipairs({ -0.5, 0.5 }) do
-        for _, sy in ipairs({ -0.5, 0.5 }) do
-          for _, szn in ipairs({ -0.5, 0.5 }) do
-            local w = cf * Vector3.new(sx * sz.X, sy * sz.Y, szn * sz.Z)
-            local sp, on = cam:WorldToViewportPoint(w)
-            if sp.Z > 0 and on then
-              any = true
-              if sp.X < minX then minX = sp.X end
-              if sp.X > maxX then maxX = sp.X end
-              if sp.Y < minY then minY = sp.Y end
-              if sp.Y > maxY then maxY = sp.Y end
-            end
-          end
+  local ok, cf, size = pcall(function() local c, s = char:GetBoundingBox(); return c, s end)
+  if not ok or not cf or not size then return nil end
+  for _, sx in ipairs({ -0.5, 0.5 }) do
+    for _, sy in ipairs({ -0.5, 0.5 }) do
+      for _, sz in ipairs({ -0.5, 0.5 }) do
+        local w = cf * Vector3.new(sx * size.X, sy * size.Y, sz * size.Z)
+        local sp, on = cam:WorldToViewportPoint(w)
+        if sp.Z > 0 and on then
+          any = true
+          if sp.X < minX then minX = sp.X end
+          if sp.X > maxX then maxX = sp.X end
+          if sp.Y < minY then minY = sp.Y end
+          if sp.Y > maxY then maxY = sp.Y end
         end
       end
     end
@@ -1327,8 +1588,7 @@ _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(functi
   local me = hrp()
   local n = 0
   local fillT = 1 - math.clamp(tonumber(_G.RB_CFG_ESP_FILL) or 0.25, 0, 0.95)
-  local skelOn = _G.RB_CFG_ESP_SKEL ~= false
-  local range = espRange()
+  local range = espRangePlayers()
   if cam then
     for _, p in ipairs(plrs:GetPlayers()) do
       if p ~= plr and p.Character then
@@ -1356,30 +1616,6 @@ _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(functi
             it.hl.Enabled = true
             it.hl.FillColor = color
             it.hl.OutlineColor = color
-            local L = it.lines
-            if skelOn then
-              local function sp(name)
-                local part = p.Character:FindFirstChild(name)
-                if part and part:IsA("BasePart") then
-                  local sv, on = cam:WorldToViewportPoint(part.Position)
-                  if sv.Z > 0 and on then return sv end
-                end
-              end
-              local head = sp("Head")
-              local torso = sp("UpperTorso") or sp("Torso") or sp("LowerTorso")
-              local la = sp("LeftUpperArm") or sp("Left Arm")
-              local ra = sp("RightUpperArm") or sp("Right Arm")
-              local ll = sp("LeftUpperLeg") or sp("Left Leg")
-              local rl = sp("RightUpperLeg") or sp("Right Leg")
-              lineBetween(L[1], head, torso, color)
-              lineBetween(L[2], torso, la, color)
-              lineBetween(L[3], torso, ra, color)
-              lineBetween(L[4], torso, ll, color)
-              lineBetween(L[5], torso, rl, color)
-              L[6].Visible = false
-            else
-              for _, ln in ipairs(L) do ln.Visible = false end
-            end
           end
         end
       end
@@ -1388,7 +1624,6 @@ _G.RB_C_esp_players = game:GetService("RunService").RenderStepped:Connect(functi
   for i = n + 1, #slots do
     slots[i].holder.Visible = false
     slots[i].hl.Enabled = false
-    for _, ln in ipairs(slots[i].lines) do ln.Visible = false end
   end
 end)
 """,
@@ -1415,13 +1650,13 @@ local function makeSlot()
   bb.StudsOffset = Vector3.new(0, 2, 0); bb.Enabled = false; bb.Parent = gui
   local lab = Instance.new("TextLabel"); lab.BackgroundTransparency = 1; lab.Size = UDim2.fromScale(1, 1)
   lab.TextSize = 12; lab.Font = Enum.Font.GothamBold; lab.TextStrokeTransparency = 0.25; lab.Parent = bb
-  return { hl = hl, bb = bb, lab = lab, part = nil }
+  return { hl = hl, bb = bb, lab = lab }
 end
 _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function()
   local drops = workspace:FindFirstChild("Drops")
   local root = hrp(); local rp = root and root.Position
   local n = 0
-  local range = espRange()
+  local range = espRangePlayers()
   if drops and rp then
     for _, d in ipairs(drops:GetChildren()) do
       local part = partOf(d)
@@ -1439,7 +1674,6 @@ _G.RB_C_esp_drops = game:GetService("RunService").RenderStepped:Connect(function
           it.bb.Enabled = true
           it.lab.TextColor3 = color
           it.lab.Text = string.format("%s [%d]", tostring(d.Name), math.floor(dist + 0.5))
-          it.part = part
         end
       end
     end
@@ -1453,7 +1687,7 @@ end)
     onDisable=r"if _G.RB_C_esp_drops then pcall(function() _G.RB_C_esp_drops:Disconnect() end) _G.RB_C_esp_drops = nil end if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end")
 
 add(id="esp_nodes", type="toggle", tab="ESP", label="ESP: resource nodes (glow + name labels)",
-    description="Highlight glow + floating label on resource nodes within range", default=False,
+    description="Highlight glow + floating label on resource nodes within the NODES range", default=False,
     onEnable=ESP_COMMON + r"""
 local PN = require(game:GetService("ReplicatedStorage").Shared.PlanetNodes)
 local gui = _G.RB_ESP_NODES
@@ -1483,12 +1717,12 @@ end
 _G.RB_C_esp_nodes = game:GetService("RunService").RenderStepped:Connect(function()
   local root = hrp(); local rp = root and root.Position
   local n = 0
-  local range = espRange()
+  local range = espRangeNodes()
   if rp then
-    local want = _G.RB_CFG_NODE_KIND or "tree"
+    local want = _G.RB_CFG_ESP_NODE_KIND or _G.RB_CFG_NODE_KIND or "tree"
     local perItem = _G.RB_CFG_ESP_ITEMCOLORS ~= false
     for id, v in pairs(PN.live) do
-      if n >= 120 then break end
+      if n >= 150 then break end
       if v.node and (want == "All" or v.node.kind == want) then
         local dist = (v.node.cf.Position - rp).Magnitude
         if dist <= range then
@@ -1522,8 +1756,6 @@ end)
 sect("ESP", "Style")
 add(id="esp_fill", type="slider", tab="ESP", label="Box fill opacity", description="Black fill inside player ESP boxes", min=0, max=0.9, step=0.05, default=0.25,
     onChange=r"_G.RB_CFG_ESP_FILL = _G.RB_LAST_VALUE")
-add(id="esp_skeleton", type="toggle", tab="ESP", label="Skeleton lines (players)", default=True,
-    onEnable=r"_G.RB_CFG_ESP_SKEL = true", onDisable=r"_G.RB_CFG_ESP_SKEL = false")
 add(id="esp_item_colors", type="toggle", tab="ESP", label="Per-item / per-kind colours", description="Different colour for each item name / node kind", default=True,
     onEnable=r"_G.RB_CFG_ESP_ITEMCOLORS = true", onDisable=r"_G.RB_CFG_ESP_ITEMCOLORS = false")
 add(id="esp_color", type="dropdown", tab="ESP", label="ESP color (when per-item off / rainbow off)", default="Red",
@@ -1531,9 +1763,14 @@ add(id="esp_color", type="dropdown", tab="ESP", label="ESP color (when per-item 
     onChange=r"_G.RB_CFG_ESP_COLOR = _G.RB_LAST_VALUE")
 add(id="esp_rainbow", type="toggle", tab="ESP", label="Rainbow ESP", description="Cycles the ESP color", default=False,
     onEnable=r"_G.RB_CFG_ESP_RAINBOW = true", onDisable=r"_G.RB_CFG_ESP_RAINBOW = false")
-add(id="esp_range", type="slider", tab="ESP", label="ESP range", min=50, max=2000, step=25, default=600,
-    onChange=r"_G.RB_CFG_ESP_RANGE = _G.RB_LAST_VALUE")
-
+add(id="esp_range_players", type="slider", tab="ESP", label="ESP range: players / drops", min=50, max=2000, step=25, default=600,
+    onChange=r"_G.RB_CFG_ESP_RANGE_P = _G.RB_LAST_VALUE")
+add(id="esp_range_nodes", type="slider", tab="ESP", label="ESP range: resource nodes only", min=50, max=2000, step=25, default=600,
+    onChange=r"_G.RB_CFG_ESP_RANGE_N = _G.RB_LAST_VALUE")
+add(id="esp_node_kind", type="dropdown", tab="ESP", label="Node ESP kind",
+    description="Which node kinds the node ESP shows", default="tree",
+    options=["tree", "rock", "ore", "crystal", "fiber", "food", "crop", "All"],
+    onChange=r"_G.RB_CFG_ESP_NODE_KIND = _G.RB_LAST_VALUE")
 
 
 def lua_literal(o):

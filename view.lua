@@ -5,6 +5,19 @@
 -- Action code runs via loadstring; _G.RB_LAST_VALUE holds the control value.
 
 local RB = _G.RB or {}
+-- capture inventory pushes (Gather OnClientEvent "inv") into _G.RB_INV for gear checks
+pcall(function()
+  local G = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+  G = G and G:FindFirstChild("Gather")
+  if G and not _G.RB_INV_CONN then
+    _G.RB_INV_CONN = G.OnClientEvent:Connect(function(a1, a2)
+      if a1 == "inv" then
+        _G.RB_INV = a2
+        if type(RB.log) == "function" then pcall(RB.log, "inv updated") end
+      end
+    end)
+  end
+end)
 local REPO = _G.RB_REPO_BASE or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/"
 
 if type(_G.RB_UI_DESTROY) == "function" then pcall(_G.RB_UI_DESTROY) end
