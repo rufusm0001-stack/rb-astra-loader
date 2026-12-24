@@ -787,7 +787,9 @@ function Panel.BuildGui(parent)
 		showDrawer(drawerMode~="Appearance" and "Appearance" or nil)
 	end)
 	search.Focused:Connect(function() if minimized then toggleMinimize() end end)
-	tool(header,"close",690,27,hide)
+	tool(header,"close",690,27,function()
+		if type(api.onClose)=="function" then fire(api.onClose) else hide() end
+	end)
 	listen(Input.InputBegan,function(i)
 		if dead or not gui.Enabled then return end
 		if pointer(i) then

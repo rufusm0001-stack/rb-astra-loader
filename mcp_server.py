@@ -294,15 +294,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(_load_events(limit=200))
         elif self.path.startswith("/commands"):
             since = 0
+            peek = False
             if "?" in self.path:
                 qs = parse_qs(self.path.split("?", 1)[1])
                 try:
                     since = int((qs.get("since") or ["0"])[0])
                 except Exception:
                     since = 0
+                peek = (qs.get("peek") or ["0"])[0] == "1"
             with _lock:
                 allc = _load_commands_file()
-                cmds = [c for c in allc if int(c.get("id") or 0) > since]
+                cmds = [] if peek else [c for c in allc if int(c.get("id") or 0) > since]
                 last = max([int(c.get("id") or 0) for c in allc] + [since])
             body = "return " + _lua_literal({"last": last, "commands": cmds})
             data = body.encode("utf-8")

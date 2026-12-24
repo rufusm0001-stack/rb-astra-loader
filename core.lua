@@ -19,6 +19,8 @@ if type(_G.RB_CONFIG) == "table" then
   for k, v in pairs(_G.RB_CONFIG) do CONFIG[k] = v end
 end
 _G.RB_CONFIG = CONFIG
+local alive = true
+local f7_conn = nil
 
 local LOG_MAX = 60
 local logs = {}
@@ -306,14 +308,14 @@ end
 -- ---------------------------------------------------------------- remote spy
 local spy_queue = {}
 local spy_installed = false
+local spy_old_namecall = nil
 local spy_enabled = CONFIG.spy
 
 local function install_spy()
   if spy_installed or not hookmetamethod then return end
   spy_installed = true
   local ok = pcall(function()
-    local oldNamecall
-    oldNamecall = hookmetamethod(game, '__namecall', function(self, ...)
+    spy_old_namecall = hookmetamethod(game, '__namecall', function(self, ...)
       if spy_enabled then
         local method = getnamecallmethod()
         if method == 'FireServer' or method == 'InvokeServer' then
@@ -330,7 +332,7 @@ local function install_spy()
           stats.events = stats.events + 1
         end
       end
-      return oldNamecall(self, ...)
+      return spy_old_namecall(self, ...)
     end)
   end)
   if not ok then spy_installed = false end
@@ -345,7 +347,7 @@ end
 
 -- ---------------------------------------------------------------- commands
 local load_ui
-local last_command_id = 0
+local last_command_id = nil
 local function command_result(id, ok, result)
   post('/result', { id = id, ok = ok, result = tostring(result or ''):sub(1, 20000), ts = os.time() })
 end
@@ -402,6 +404,15 @@ end
 
 local function poll_commands()
   if not CONFIG.commands then return end
+  if last_command_id == nil then
+    local pbody = http_request(CONFIG.base .. '/commands?peek=1', 'GET')
+    if type(pbody) == 'string' and pbody ~= '' then
+      local pchunk = loadstring(pbody)
+      local pok, pdata = pcall(pchunk or function() return nil end)
+      if pok and type(pdata) == 'table' then last_command_id = tonumber(pdata.last) or 0 end
+    end
+    return
+  end
   local body = http_request(CONFIG.base .. '/commands?since=' .. tostring(last_command_id), 'GET')
   if type(body) ~= 'string' or body == '' then return end
   local chunk = loadstring(body)
@@ -461,14 +472,14 @@ log("http backend: " .. tostring(http_fn_name or "HttpService:RequestAsync fallb
 dump()
 
 task.defer(function()
-  while true do
+  while alive do
     task.wait(CONFIG.flush_every)
     pcall(flush_events)
   end
 end)
 
 task.defer(function()
-  while true do
+  while alive do
     task.wait(CONFIG.command_poll)
     pcall(poll_commands)
     if CONFIG.dump_every and CONFIG.dump_every > 0 and (os.time() - stats.last_dump) >= CONFIG.dump_every then
@@ -480,11 +491,53 @@ end)
 load_ui()
 pcall(function()
   local UIS = game:GetService("UserInputService")
-  UIS.InputBegan:Connect(function(input, processed)
+  f7_conn = UIS.InputBegan:Connect(function(input, processed)
     if processed then return end
     if input.KeyCode == Enum.KeyCode.F7 then
       pcall(dump)
     end
   end)
 end)
+
+local function unload()
+  alive = false
+  spy_enabled = false
+  CONFIG.commands = false
+  CONFIG.spy = false
+  CONFIG.dump_every = 0
+  if f7_conn then pcall(function() f7_conn:Disconnect() end) f7_conn = nil end
+  if spy_installed and spy_old_namecall then pcall(function() hookmetamethod(game, '__namecall', spy_old_namecall) end) end
+  local keys = {}
+  for k, v in pairs(_G) do
+    if type(k) == 'string' and (k:sub(1, 5) == 'RB_T_' or k:sub(1, 5) == 'RB_C_') then
+      keys[#keys + 1] = { k, v }
+    end
+  end
+  for _, kv in ipairs(keys) do
+    local k, v = kv[1], kv[2]
+    if k:sub(1, 5) == 'RB_T_' then pcall(task.cancel, v)
+    else pcall(function() if v and v.Disconnect then v:Disconnect() end end) end
+    _G[k] = nil
+  end
+  if type(_G.RB_UI_DESTROY) == 'function' then pcall(_G.RB_UI_DESTROY) end
+  local names = { DragonPanel = true, PremiumSettings = true, Dragonforge = true, AstraDragonforge = true, AstraForge = true }
+  local function clean(root)
+    if not root then return end
+    for _, ch in ipairs(root:GetChildren()) do
+      local n = ch.Name
+      if type(n) == 'string' and (names[n] or n:sub(1, 3) == 'RB_') then pcall(function() ch:Destroy() end) end
+    end
+  end
+  pcall(function() if gethui then clean(gethui()) end end)
+  pcall(function() clean(game:GetService('CoreGui')) end)
+  pcall(function() local lp = game:GetService('Players').LocalPlayer; clean(lp and lp:FindFirstChild('PlayerGui')) end)
+  local gkeys = {}
+  for k in pairs(_G) do
+    if type(k) == 'string' and (k:sub(1, 3) == 'RB_' or k == 'PANEL' or k == 'CarryPill') then gkeys[#gkeys + 1] = k end
+  end
+  for _, k in ipairs(gkeys) do _G[k] = nil end
+  pcall(function() print('[astra] unloaded') end)
+end
+_G.RB_UNLOAD = unload
+if _G.RB then _G.RB.unload = unload end
 log("bridge ready")

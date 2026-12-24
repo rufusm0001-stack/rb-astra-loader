@@ -140,3 +140,12 @@ local function cleanup()
 end
 _G.RB_UI_DESTROY = cleanup
 _G.RB_UI = { destroy = cleanup, root = api, api = api }
+
+local function unloadAll()
+  if type(_G.RB_UNLOAD) == "function" then
+    pcall(_G.RB_UNLOAD)
+  else
+    cleanup()
+  end
+end
+api.onClose = unloadAll
