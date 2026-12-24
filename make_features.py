@@ -2276,63 +2276,69 @@ local function nearestNode(kind)
 end
 local function gatherRaw(name)
   local want = string.lower(tostring(name))
+  local rr = root()
   local drops = workspace:FindFirstChild("Drops")
-  if drops then
+  if drops and rr then
     for _, d in ipairs(drops:GetChildren()) do
       if not isCarryDrop(d) and string.lower(tostring(d.Name)) == want then
         local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
-        if part then
+        if part and (part.Position - rr.Position).Magnitude < 140 then
           instantTakeG(part)
-          task.wait(0.15)
+          task.wait(0.12)
           return true
         end
       end
     end
   end
   local kind = RAW_KIND[name]
-  if kind then
+  if not kind then return false end
+  for nodeTry = 1, 3 do
     local best = nearestNode(kind)
-    if best then
-      local npos = best.node.cf.Position
-      local ext = nodeExtentV(best)
-      local standDist = 2.4
-      if kind == "rock" or kind == "ore" then standDist = math.clamp(ext + 2.5, 6, 14)
-      elseif kind == "crystal" then standDist = math.clamp(ext + 2.0, 3.0, 8)
-      elseif kind == "fiber" or kind == "food" or kind == "crop" or kind == "bush" then standDist = 3.0 end
-      local stand = npos + best.node.cf.LookVector * standDist
-      stand = Vector3.new(stand.X, npos.Y + 3, stand.Z)
-      local rr0 = root()
-      local dH = 999
-      if rr0 then dH = Vector3.new(stand.X - rr0.Position.X, 0, stand.Z - rr0.Position.Z).Magnitude end
-      if dH > 2.6 then
-        if not travelToPos(stand) then
-          _G.RB_BAD_NODES[best.node.id] = os.clock() + 25
-          if type(_G.RB.log) == "function" then _G.RB.log("gear: skipped unreachable " .. tostring(kind) .. " node") end
-          task.wait(0.15)
-          return false
-        end
-      end
-      local rr = root()
-      if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, npos) end) end
-      task.wait(0.1)
+    if not best then return false end
+    local nid = best.node.id
+    local npos = best.node.cf.Position
+    local ext = nodeExtentV(best)
+    local standDist = 2.4
+    if kind == "rock" or kind == "ore" then standDist = math.clamp(ext + 2.5, 6, 14)
+    elseif kind == "crystal" then standDist = math.clamp(ext + 2.0, 3.0, 8)
+    elseif kind == "fiber" or kind == "food" or kind == "crop" or kind == "bush" then standDist = 3.0 end
+    local stand = npos + best.node.cf.LookVector * standDist
+    stand = Vector3.new(stand.X, npos.Y + 3, stand.Z)
+    local rr0 = root()
+    local dH = 999
+    if rr0 then dH = Vector3.new(stand.X - rr0.Position.X, 0, stand.Z - rr0.Position.Z).Magnitude end
+    local reachOk = true
+    if dH > 2.6 then reachOk = travelToPos(stand) end
+    if not reachOk then
+      _G.RB_BAD_NODES[nid] = os.clock() + 8
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: unreachable " .. tostring(kind) .. " - next node") end
+      task.wait(0.15)
+    else
+      local r1 = root()
+      if r1 then pcall(function() r1.CFrame = CFrame.lookAt(r1.Position, npos) end) end
+      task.wait(0.08)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
-        local c0 = plr.Character
-        if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
-          pcall(function() Gather:FireServer("drop", true) end)
-          task.wait(0.4)
-        end
         local gg = _G
         if type(getrenv) == "function" then local ok, env = pcall(getrenv); if ok and type(env) == "table" and type(env._G) == "table" then gg = env._G end end
-        local done = false
-        if type(gg.GatherHit) == "function" then
-          local dummy = Instance.new("Part")
-          dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
-          dummy.CFrame = CFrame.lookAt(npos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, npos + Vector3.new(0, 2, 0))
-          dummy.Parent = workspace
-          done = pcall(gg.GatherHit, 3, dummy)
-          dummy:Destroy()
+        local dummy = Instance.new("Part")
+        dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
+        dummy.CFrame = CFrame.lookAt(npos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, npos + Vector3.new(0, 2, 0))
+        dummy.Parent = workspace
+        for hitN = 1, 26 do
+          if PN.live[nid] == nil then break end
+          local c0 = plr.Character
+          if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
+            pcall(function() Gather:FireServer("drop", true) end)
+            task.wait(0.35)
+          end
+          if type(gg.GatherHit) == "function" then
+            pcall(gg.GatherHit, 3, dummy)
+          else
+            pcall(function() Gather:FireServer("hit", nid, 3) end)
+          end
+          task.wait(0.19)
         end
-        if not done then pcall(function() Gather:FireServer("hit", best.node.id, 3) end) end
+        dummy:Destroy()
       else
         local bestP, bestPD = nil, 15
         for _, d in ipairs(workspace:GetDescendants()) do
@@ -2355,10 +2361,33 @@ local function gatherRaw(name)
             if dH2 > 2.6 then travelToPos(Vector3.new(pp.X, pp.Y + 3, pp.Z)) end
           end
           firePromptRaw(bestP)
+          task.wait(0.35)
         end
       end
-      task.wait(0.4)
-      return true
+      -- wait for drops and collect only our item near the node (instant take)
+      local got = false
+      local deadline = os.clock() + 2.2
+      while os.clock() < deadline do
+        local dr = workspace:FindFirstChild("Drops")
+        local took = 0
+        if dr then
+          for _, d in ipairs(dr:GetChildren()) do
+            if not isCarryDrop(d) and string.lower(tostring(d.Name)) == want then
+              local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
+              if part and (part.Position - npos).Magnitude < 60 then
+                instantTakeG(part)
+                took = took + 1
+                got = true
+              end
+            end
+          end
+        end
+        if got and took == 0 then break end
+        task.wait(0.15)
+      end
+      if got then return true end
+      if PN.live[nid] ~= nil then _G.RB_BAD_NODES[nid] = os.clock() + 4 end
+      task.wait(0.15)
     end
   end
   return false
@@ -2464,15 +2493,17 @@ ensureItem = function(key, depth)
   if def.cost then
     for _, c in ipairs(def.cost) do
       local mat, qty = c[1], c[2] or 1
-      local have = invCount(mat)
-      local need = qty - (have or 0)
-      local guard = 0
-      for _ = 1, math.max(0, math.min(need, 10)) do
-        guard = guard + 1
-        if INGOT_ORE[mat] then ensureItem(mat, depth + 1)
-        elseif defs[mat] and defs[mat].cost then ensureItem(mat, depth + 1)
-        else gatherRaw(mat) end
-        task.wait(0.12)
+      local tries = 0
+      while tries < 14 do
+        tries = tries + 1
+        local haveNow = invCount(mat) or 0
+        if haveNow >= qty then break end
+        local okG = false
+        if INGOT_ORE[mat] then okG = ensureItem(mat, depth + 1)
+        elseif defs[mat] and defs[mat].cost then okG = ensureItem(mat, depth + 1)
+        else okG = gatherRaw(mat) end
+        task.wait(0.16)
+        if not okG then break end
       end
     end
     local station = (def.at == "Smith") and "blacksmith" or "craftingtable"
@@ -2566,7 +2597,7 @@ local function autoGear()
     end
   end
 end
-_G.RB_T_gear_auto = task.spawn(function()
+local function gearMain()
   local t = tierKey()
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
   local passes, lastDone = 0, -1
@@ -2594,6 +2625,10 @@ _G.RB_T_gear_auto = task.spawn(function()
     lastDone = done
     task.wait(1)
   end
+end
+_G.RB_T_gear_auto = task.spawn(function()
+  local ok, err = xpcall(gearMain, debug.traceback)
+  if not ok and type(_G.RB.log) == "function" then _G.RB.log("gear auto ERROR: " .. tostring(err)) end
 end)
 """,
     onDisable=r"if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end _G.RB_CFG_GEARAUTO_ON = false")
