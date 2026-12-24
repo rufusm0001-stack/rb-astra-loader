@@ -15,6 +15,8 @@ local CONFIG = {
   command_poll = 1.5,
   flush_every = 2.0,
 }
+if type(_G.RB_UNLOAD) == 'function' then pcall(_G.RB_UNLOAD)
+elseif _G.RB and type(_G.RB.unload) == 'function' then pcall(_G.RB.unload) end
 if type(_G.RB_CONFIG) == "table" then
   for k, v in pairs(_G.RB_CONFIG) do CONFIG[k] = v end
 end
@@ -488,6 +490,15 @@ task.defer(function()
   end
 end)
 
+local oklu, lubody = pcall(function() return http_request(CONFIG.base .. '/latest_ui', 'GET') end)
+if oklu and type(lubody) == 'string' and lubody ~= '' then
+  local luchunk = loadstring(lubody)
+  local luok, ludata = pcall(luchunk or function() return nil end)
+  if luok and type(ludata) == 'table' and type(ludata.features) == 'table' then
+    _G.RB_FEATURES = ludata.features
+    CONFIG.ui = true
+  end
+end
 load_ui()
 pcall(function()
   local UIS = game:GetService("UserInputService")

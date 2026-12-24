@@ -723,6 +723,78 @@ end)
     onDisable=r"if _G.RB_T_build_prompts then pcall(task.cancel, _G.RB_T_build_prompts) _G.RB_T_build_prompts = nil end")
 
 # ------------------------------------------------------------------ TRAITS
+sect("TRAITS", "Life reroll")
+add(id="traits_stat", type="dropdown", tab="TRAITS", label="Reroll target stat",
+    description="Character attribute to look for", default="Strength",
+    options=["Strength", "Gene", "PowerGene", "RigScale"],
+    onChange=r"_G.RB_CFG_STAT = _G.RB_LAST_VALUE")
+
+add(id="traits_min", type="slider", tab="TRAITS", label="Minimum stat value",
+    description="Reroll until the stat is at least this", min=0, max=2, step=0.05, default=1.05,
+    onChange=r"_G.RB_CFG_STATMIN = _G.RB_LAST_VALUE")
+
+add(id="traits_reroll", type="toggle", tab="TRAITS", label="Auto reroll life until good stat",
+    description="Dies, returns to menu, presses ENTER, checks the chosen attribute - repeats until the minimum", default=False,
+    onEnable=r"""
+local plr = game:GetService("Players").LocalPlayer
+local Respawn = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Respawn")
+local function findBtn(want)
+  local pg = plr:FindFirstChild("PlayerGui")
+  local mm = pg and pg:FindFirstChild("MainMenu")
+  if not mm then return nil end
+  for _, d in ipairs(mm:GetDescendants()) do
+    if d:IsA("TextButton") and d.Visible then
+      local t = string.gsub(tostring(d.Text or ""), "%s+", "")
+      if t == want then return d end
+    end
+  end
+end
+local function waitSpawnTimer()
+  local now = os.time()
+  local latest = 0
+  for k, v in pairs(plr:GetAttributes()) do
+    if type(k) == "string" and string.sub(k, 1, 9) == "SpawnWait" and type(v) == "number" and v > latest then latest = v end
+  end
+  if latest > now then task.wait(math.min(latest - now + 1, 120)) end
+end
+local function pressBtn(name)
+  local b = findBtn(name)
+  if b then
+    local ok = pcall(function() firesignal(b.Activated) end)
+    if not ok then pcall(function() firesignal(b.MouseButton1Click) end) end
+    return true
+  end
+  return false
+end
+_G.RB_T_traits_reroll = task.spawn(function()
+  while true do
+    local c = plr.Character
+    local inMenu = plr:GetAttribute("InMenu")
+    if c and not inMenu then
+      local stat = _G.RB_CFG_STAT or "Strength"
+      local target = tonumber(_G.RB_CFG_STATMIN) or 1.05
+      local v = tonumber(c:GetAttribute(stat)) or -1
+      if v >= target then
+        if type(_G.RB.log) == "function" then _G.RB.log(("reroll: %s = %.3f >= %.2f - keeping"):format(stat, v, target)) end
+        break
+      end
+      if type(_G.RB.log) == "function" then _G.RB.log(("reroll: %s = %.3f < %.2f - back to menu"):format(stat, v, target)) end
+      pcall(function() Respawn:FireServer() end)
+      task.wait(2.5)
+    else
+      waitSpawnTimer()
+      if not pressBtn("ENTER") then pressBtn("PLAY") task.wait(1) pressBtn("ENTER") end
+      for _ = 1, 24 do
+        if plr.Character and not plr:GetAttribute("InMenu") then break end
+        task.wait(0.5)
+      end
+      task.wait(1)
+    end
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_traits_reroll then pcall(task.cancel, _G.RB_T_traits_reroll) _G.RB_T_traits_reroll = nil end")
+
 sect("TRAITS", "Spin")
 add(id="traits_tier", type="dropdown", tab="TRAITS", label="Auto-spin stop tier",
     description="Stop auto spin at this tier or better", default="Epic",
@@ -755,42 +827,6 @@ end)
 
 add(id="traits_spin_delay", type="slider", tab="TRAITS", label="Spin spam delay (ms)", min=200, max=2000, step=100, default=500,
     onChange=r"_G.RB_CFG_SPIN_DELAY = _G.RB_LAST_VALUE")
-
-sect("TRAITS", "Life reroll")
-add(id="traits_stat", type="dropdown", tab="TRAITS", label="Reroll target stat",
-    description="Character attribute to look for", default="Strength",
-    options=["Strength", "Gene", "PowerGene", "RigScale"],
-    onChange=r"_G.RB_CFG_STAT = _G.RB_LAST_VALUE")
-
-add(id="traits_min", type="slider", tab="TRAITS", label="Minimum stat value",
-    description="Respawn until the stat is at least this", min=0, max=2, step=0.05, default=1.05,
-    onChange=r"_G.RB_CFG_STATMIN = _G.RB_LAST_VALUE")
-
-add(id="traits_reroll", type="toggle", tab="TRAITS", label="Auto reroll life until good stat",
-    description="Respawns via Respawn remote until the chosen attribute reaches the minimum", default=False,
-    onEnable=r"""
-local plr = game:GetService("Players").LocalPlayer
-local Respawn = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Respawn")
-_G.RB_T_traits_reroll = task.spawn(function()
-  while true do
-    local c = plr.Character
-    if c then
-      local stat = _G.RB_CFG_STAT or "Strength"
-      local target = tonumber(_G.RB_CFG_STATMIN) or 1.05
-      local v = tonumber(c:GetAttribute(stat)) or -1
-      if v >= target then
-        if type(_G.RB.log) == "function" then _G.RB.log(("reroll: %s = %.3f >= %.2f — keeping"):format(stat, v, target)) end
-        break
-      end
-      pcall(function() Respawn:FireServer() end)
-      task.wait(3)
-    else
-      task.wait(1)
-    end
-  end
-end)
-""",
-    onDisable=r"if _G.RB_T_traits_reroll then pcall(task.cancel, _G.RB_T_traits_reroll) _G.RB_T_traits_reroll = nil end")
 
 # ------------------------------------------------------------------ GEAR
 sect("GEAR", "Equipment")
