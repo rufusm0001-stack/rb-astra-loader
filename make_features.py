@@ -2688,6 +2688,7 @@ local function gatherRaw(name)
       ensureItem("CrystalPickaxe", 1)
     end
   end
+  local invStart = invCount(name) or 0
   for nodeTry = 1, 3 do
     local best = nearestNode(kind, wantVariant)
     if not best then return false end
@@ -2744,7 +2745,8 @@ local function gatherRaw(name)
           end
         end
         if #targets > 1 and type(_G.RB.log) == "function" then _G.RB.log("gear: multi-hit " .. tostring(#targets) .. " " .. kind .. " nodes") end
-        for hitN = 1, 60 do
+        for hitN = 1, 400 do
+          if (invCount(name) or 0) > invStart then break end
           local anyAlive = false
           for _, tgt in ipairs(targets) do
             local tid = tgt.node.id
@@ -2805,9 +2807,10 @@ local function gatherRaw(name)
         end
       end
       -- wait for drops and collect only our item near the node (instant take)
-      local got = false
+      local got = (invCount(name) or 0) > invStart
       local deadline = os.clock() + 3.2
-      while os.clock() < deadline do
+      while os.clock() < deadline and not got do
+        if (invCount(name) or 0) > invStart then got = true; break end
         local dr = workspace:FindFirstChild("Drops")
         local took = 0
         if dr then
