@@ -98,15 +98,30 @@ local function walkMoveTo(dest)
   local hh = hum()
   local rr = hrp()
   if not hh or not rr then return false end
-  local g1 = groundYAt(dest.X, dest.Z, rr.Position.Y) or (dest.Y and (dest.Y - 3)) or rr.Position.Y
-  local target = Vector3.new(dest.X, g1 + 3, dest.Z)
   local t0 = os.clock()
-  while os.clock() - t0 < 12 do
+  local lastPos = rr.Position
+  local stuckT = 0
+  while os.clock() - t0 < 25 do
     local rr2 = hrp()
     if not rr2 then return false end
     if Vector3.new(rr2.Position.X - dest.X, 0, rr2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
-    pcall(function() hh:MoveTo(target) end)
+    local g1 = groundYAt(dest.X, dest.Z, rr2.Position.Y) or (dest.Y and (dest.Y - 3)) or rr2.Position.Y
+    pcall(function() hh:MoveTo(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
     task.wait(0.25)
+    local rr3 = hrp()
+    if rr3 then
+      if (rr3.Position - lastPos).Magnitude < 0.08 then
+        stuckT = stuckT + 1
+        if stuckT >= 4 then
+          stuckT = 0
+          pcall(function() hh.Jump = true end)
+          task.wait(0.25)
+        end
+      else
+        stuckT = 0
+      end
+      lastPos = rr3.Position
+    end
   end
   return false
 end
@@ -2179,15 +2194,30 @@ local function walkMoveToPos(dest)
   local hh = hum()
   local rr = root()
   if not hh or not rr then return false end
-  local g1 = groundYAt(dest.X, dest.Z, rr.Position.Y) or (dest.Y and (dest.Y - 3)) or rr.Position.Y
-  local target = Vector3.new(dest.X, g1 + 3, dest.Z)
   local t0 = os.clock()
-  while os.clock() - t0 < 12 do
+  local lastPos = rr.Position
+  local stuckT = 0
+  while os.clock() - t0 < 25 do
     local rr2 = root()
     if not rr2 then return false end
     if Vector3.new(rr2.Position.X - dest.X, 0, rr2.Position.Z - dest.Z).Magnitude < 2.5 then return true end
-    pcall(function() hh:MoveTo(target) end)
+    local g1 = groundYAt(dest.X, dest.Z, rr2.Position.Y) or (dest.Y and (dest.Y - 3)) or rr2.Position.Y
+    pcall(function() hh:MoveTo(Vector3.new(dest.X, g1 + 3, dest.Z)) end)
     task.wait(0.25)
+    local rr3 = root()
+    if rr3 then
+      if (rr3.Position - lastPos).Magnitude < 0.08 then
+        stuckT = stuckT + 1
+        if stuckT >= 4 then
+          stuckT = 0
+          pcall(function() hh.Jump = true end)
+          task.wait(0.25)
+        end
+      else
+        stuckT = 0
+      end
+      lastPos = rr3.Position
+    end
   end
   return false
 end
@@ -3020,6 +3050,32 @@ ensureItem = function(key, depth, wantQty)
     if not stationModel(station) then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: no " .. stationLabel .. " found - place one first (needed for " .. tostring(key) .. ")") end
       return false
+    end
+    do
+      local needLvPre = def.smith or def.stage
+      if needLvPre then
+        local lvPre = 0
+        local folderP = workspace:FindFirstChild("Buildings")
+        if folderP then
+          for _, m in ipairs(folderP:GetChildren()) do
+            if string.find(string.lower(m.Name), station, 1, true) and realBuilding(m) then lvPre = math.max(lvPre, tonumber(m:GetAttribute("Level")) or 0) end
+          end
+        end
+        if lvPre < needLvPre then
+          if type(_G.RB.log) == "function" then _G.RB.log(("%s needs Lv %d %s (have Lv %d) - trying upgrade"):format(key, needLvPre, station, lvPre)) end
+          upgradeStation(station)
+          local folderP2 = workspace:FindFirstChild("Buildings")
+          if folderP2 then
+            for _, m in ipairs(folderP2:GetChildren()) do
+              if string.find(string.lower(m.Name), station, 1, true) and realBuilding(m) then lvPre = math.max(lvPre, tonumber(m:GetAttribute("Level")) or 0) end
+            end
+          end
+          if lvPre < needLvPre then
+            if type(_G.RB.log) == "function" then _G.RB.log(("%s still Lv %d/%d - upgrade needs: %s"):format(station, lvPre, needLvPre, tostring(_G.RB_UPGRADE_NEEDS or "?"))) end
+            return false
+          end
+        end
+      end
     end
     for _, c in ipairs(def.cost) do
       local mat, qty = c[1], c[2] or 1
