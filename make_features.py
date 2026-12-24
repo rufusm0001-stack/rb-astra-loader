@@ -99,7 +99,7 @@ local function travelTo(dest, speed)
     end
     local n = 0
     local ok = true
-    local tPrev = os.clock()
+    local tPrev = os.clock() - 0.016
     while n < 4000 do
       n = n + 1
       local rr = hrp()
@@ -110,7 +110,7 @@ local function travelTo(dest, speed)
       local d = flatTo.Magnitude
       if d < 2.0 then break end
       local tNow = os.clock()
-      local dtStep = math.clamp(tNow - tPrev, 0.001, 0.05)
+      local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
       tPrev = tNow
       local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
       local dir = flatTo / d
@@ -2004,7 +2004,7 @@ local function travelToPos(dest)
     end
     local n = 0
     local ok = true
-    local tPrev = os.clock()
+    local tPrev = os.clock() - 0.016
     while n < 4000 do
       n = n + 1
       local rr = root()
@@ -2015,7 +2015,7 @@ local function travelToPos(dest)
       local d = flatTo.Magnitude
       if d < 2.0 then break end
       local tNow = os.clock()
-      local dtStep = math.clamp(tNow - tPrev, 0.001, 0.05)
+      local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
       tPrev = tNow
       local stepLen = math.min(d, math.min(math.max(speed * dtStep * 1.1, 0.5), 5))
       local dir = flatTo / d
