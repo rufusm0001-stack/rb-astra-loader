@@ -483,16 +483,21 @@ local function aimCamStep()
   local now = os.clock()
   local dt = math.clamp(now - lastAimT, 0.001, 0.05)
   lastAimT = now
-  if not cam or not me then _G.RB_AIM_TARGET = nil return nil, false, cam end
-  if not aimActive() then _G.RB_AIM_TARGET = nil return nil, false, cam end
+  if not cam or not me then _G.RB_AIM_TARGET = nil _G.RB_AIM_ROT = nil return nil, false, cam end
+  if not aimActive() then _G.RB_AIM_TARGET = nil _G.RB_AIM_ROT = nil return nil, false, cam end
   local target = findAimTarget(me)
   _G.RB_AIM_TARGET = target
   if target then
     local smooth = math.clamp(tonumber(_G.RB_CFG_AIM_SMOOTH) or 12, 1, 30)
     local eye = cam.CFrame.Position
-    local desired = CFrame.lookAt(eye, target.Position)
-    local alpha = math.clamp(1 - math.exp(-smooth * dt), 0.02, 0.5)
-    pcall(function() cam.CFrame = cam.CFrame:Lerp(desired, alpha) end)
+    local curRot = _G.RB_AIM_ROT or (cam.CFrame - eye)
+    local wantRot = CFrame.lookAt(eye, target.Position) - eye
+    local alpha = math.clamp(1 - math.exp(-smooth * dt), 0.02, 0.6)
+    local newRot = curRot:Lerp(wantRot, alpha)
+    _G.RB_AIM_ROT = newRot
+    pcall(function() cam.CFrame = CFrame.new(eye) * newRot end)
+  else
+    _G.RB_AIM_ROT = nil
   end
   return target, true, cam
 end
