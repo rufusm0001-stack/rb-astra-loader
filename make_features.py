@@ -108,13 +108,18 @@ local function travelTo(dest, speed)
       local flatTo = Vector3.new(to.X, 0, to.Z)
       local d = flatTo.Magnitude
       if d < 2.0 then break end
-      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 7))
+      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 5))
       local dir = flatTo / d
       local newPos = cur + dir * stepLen
       local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+      if gy and (gy - cur.Y) > stepLen * 1.0 + 2.0 then
+        ok = false
+        if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
+        break
+      end
       local targetY = gy and (gy + 3) or cur.Y
-      local ny = cur.Y + (targetY - cur.Y) * 0.35
-      if ny > cur.Y + 1.2 then ny = cur.Y + 1.2 elseif ny < cur.Y - 1.2 then ny = cur.Y - 1.2 end
+      local ny = cur.Y + (targetY - cur.Y) * 0.3
+      if ny > cur.Y + 0.8 then ny = cur.Y + 0.8 elseif ny < cur.Y - 0.8 then ny = cur.Y - 0.8 end
       newPos = Vector3.new(newPos.X, ny, newPos.Z)
       pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
       pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
@@ -907,23 +912,18 @@ local function aimCamStep()
   local cam = workspace.CurrentCamera
   local me = hrp()
   local now = os.clock()
-  local dt = math.clamp(now - lastAimT, 0.001, 0.05)
   lastAimT = now
-  if not cam or not me then _G.RB_AIM_TARGET = nil _G.RB_AIM_ROT = nil return nil, false, cam end
-  if not aimActive() then _G.RB_AIM_TARGET = nil _G.RB_AIM_ROT = nil return nil, false, cam end
+  if not me then _G.RB_AIM_TARGET = nil return nil, false, cam end
+  if not aimActive() then _G.RB_AIM_TARGET = nil return nil, false, cam end
   local target = findAimTarget(me)
   _G.RB_AIM_TARGET = target
   if target then
-    local smooth = math.clamp(tonumber(_G.RB_CFG_AIM_SMOOTH) or 12, 1, 30)
-    local eye = cam.CFrame.Position
-    local curRot = _G.RB_AIM_ROT or (cam.CFrame - eye)
-    local wantRot = CFrame.lookAt(eye, target.Position) - eye
-    local alpha = math.clamp(1 - math.exp(-smooth * dt), 0.02, 0.6)
-    local newRot = curRot:Lerp(wantRot, alpha)
-    _G.RB_AIM_ROT = newRot
-    pcall(function() cam.CFrame = CFrame.new(eye) * newRot end)
-  else
-    _G.RB_AIM_ROT = nil
+    local d = target.Position - me.Position
+    local flat = Vector3.new(d.X, 0, d.Z)
+    if flat.Magnitude > 0.05 then
+      flat = flat.Unit
+      pcall(function() me.CFrame = CFrame.lookAt(me.Position, me.Position + flat) end)
+    end
   end
   return target, true, cam
 end
@@ -1167,10 +1167,6 @@ if v > 16 then startCframeWalk() else
   if _G.RB_C_cframewalk then pcall(function() _G.RB_C_cframewalk:Disconnect() end) _G.RB_C_cframewalk = nil end
 end
 """)
-
-add(id="travel_speed", type="slider", tab="PLAYER", label="CFrame travel speed (studs/s)",
-    description="How fast the quick CFrame move runs for farming / gear / drops (no teleports)", min=50, max=800, step=10, default=220,
-    onChange=r"_G.RB_CFG_TRAVEL = _G.RB_LAST_VALUE")
 
 add(id="player_jump", type="slider", tab="PLAYER", label="Jump power", description="Boosted jump (JumpPower + vertical velocity on jump)", min=50, max=500, step=5, default=50,
     onChange=r"""
@@ -1863,6 +1859,11 @@ add(id="traits_spin_delay", type="slider", tab="TRAITS", label="Spin spam delay 
 
 # ------------------------------------------------------------------ GEAR
 sect("GEAR", "Tier loadout")
+add(id="travel_speed", type="slider", tab="GEAR", label="CFrame travel speed (farm / gear, studs/s)",
+    description="How fast the CFrame travel runs for farming, smelting, drops (passes walls, stays on ground)", min=50, max=800, step=10, default=220,
+    onChange=r"_G.RB_CFG_TRAVEL = _G.RB_LAST_VALUE")
+
+
 GEAR_TIER_OPTIONS = [
     "Tier 1 (Stone tools + Wooden armour)",
     "Tier 2 (Copper/Iron tools, weapons, armour)",
@@ -1962,13 +1963,18 @@ local function travelToPos(dest)
       local flatTo = Vector3.new(to.X, 0, to.Z)
       local d = flatTo.Magnitude
       if d < 2.0 then break end
-      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 7))
+      local stepLen = math.min(d, math.min(math.max(speed * (1 / 60) * 1.2, 0.6), 5))
       local dir = flatTo / d
       local newPos = cur + dir * stepLen
       local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
+      if gy and (gy - cur.Y) > stepLen * 1.0 + 2.0 then
+        ok = false
+        if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
+        break
+      end
       local targetY = gy and (gy + 3) or cur.Y
-      local ny = cur.Y + (targetY - cur.Y) * 0.35
-      if ny > cur.Y + 1.2 then ny = cur.Y + 1.2 elseif ny < cur.Y - 1.2 then ny = cur.Y - 1.2 end
+      local ny = cur.Y + (targetY - cur.Y) * 0.3
+      if ny > cur.Y + 0.8 then ny = cur.Y + 0.8 elseif ny < cur.Y - 0.8 then ny = cur.Y - 0.8 end
       newPos = Vector3.new(newPos.X, ny, newPos.Z)
       pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
       pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
@@ -2221,29 +2227,29 @@ local function gatherRaw(name)
   return false
 end
 local INGOT_ORE = { CopperIngot = "CopperOre", IronIngot = "IronOre", SteelIngot = "SteelOre" }
-local function forgePrompts()
+local function forgeList()
   local r = root()
-  if not r then return nil end
-  local bestM, bestD = nil, 1e9
+  if not r then return {} end
+  local list = {}
   local folder = workspace:FindFirstChild("Buildings") or workspace
   for _, m in ipairs(folder:GetDescendants()) do
     if m:IsA("Model") and string.find(string.lower(m.Name), "forge", 1, true) then
       local pos = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
       if pos then
         local d = (pos.Position - r.Position).Magnitude
-        if d < bestD then bestD, bestM = d, m end
+        local smeltP, hammerP
+        for _, d2 in ipairs(m:GetDescendants()) do
+          if d2:IsA("ProximityPrompt") then
+            local at = string.lower(tostring(d2.ActionText or ""))
+            if at == "smelt" then smeltP = d2 elseif at == "hammer" then hammerP = d2 end
+          end
+        end
+        if smeltP or hammerP then list[#list + 1] = { model = m, d = d, smelt = smeltP, hammer = hammerP } end
       end
     end
   end
-  if not bestM then return nil end
-  local smeltP, hammerP
-  for _, d in ipairs(bestM:GetDescendants()) do
-    if d:IsA("ProximityPrompt") then
-      local at = string.lower(tostring(d.ActionText or ""))
-      if at == "smelt" then smeltP = d elseif at == "hammer" then hammerP = d end
-    end
-  end
-  return bestM, smeltP, hammerP
+  table.sort(list, function(a, b) return a.d < b.d end)
+  return list
 end
 local function standAtPrompt(d, back)
   local r = root()
@@ -2258,37 +2264,45 @@ local function standAtPrompt(d, back)
   return true
 end
 local function smeltIngot(oreKey, ingotKey)
-  local model, smeltP, hammerP = forgePrompts()
-  if not model then
+  local fl = forgeList()
+  if #fl == 0 then
     if type(_G.RB.log) == "function" then _G.RB.log("gear: no forge found for " .. tostring(ingotKey)) end
     return false
   end
-  -- select the ore so the smelt prompt accepts it
   pcall(function() Gather:FireServer("hold", oreKey) end)
   task.wait(0.15)
-  if smeltP then
-    standAtPrompt(smeltP, 4)
-    task.wait(0.15)
-    firePromptRaw(smeltP)
-    if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. model.Name .. ")") end
-    task.wait(2.6)
-  end
-  if (invCount(ingotKey) or 0) > 0 then return true end
-  if hammerP then
-    standAtPrompt(hammerP, 3.5)
-    task.wait(0.15)
-    local hitsNeeded = 8
-    pcall(function()
-      local BP = require(RS.Shared:WaitForChild("BuildPlans"))
-      if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
-    end)
-    for i = 1, hitsNeeded + 8 do
-      firePromptRaw(hammerP)
-      task.wait(0.42)
-      if (invCount(ingotKey) or 0) > 0 then
-        if type(_G.RB.log) == "function" then _G.RB.log("gear: smelted " .. tostring(ingotKey)) end
-        return true
+  for i = 1, math.min(#fl, 4) do
+    local fo = fl[i]
+    local ab = fo.model:GetAttribute("AnvilBy")
+    if ab ~= nil and ab ~= plr.UserId then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: anvil busy at " .. fo.model.Name .. " - next forge") end
+    else
+      if fo.smelt then
+        standAtPrompt(fo.smelt, 4)
+        task.wait(0.15)
+        firePromptRaw(fo.smelt)
+        if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. fo.model.Name .. ")") end
+        task.wait(2.4)
       end
+      if (invCount(ingotKey) or 0) > 0 then return true end
+      if fo.hammer then
+        standAtPrompt(fo.hammer, 3.5)
+        task.wait(0.15)
+        local hitsNeeded = 4
+        pcall(function()
+          local BP = require(RS.Shared:WaitForChild("BuildPlans"))
+          if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
+        end)
+        for k = 1, hitsNeeded + 6 do
+          firePromptRaw(fo.hammer)
+          task.wait(0.42)
+          if (invCount(ingotKey) or 0) > 0 then
+            if type(_G.RB.log) == "function" then _G.RB.log("gear: smelted " .. tostring(ingotKey)) end
+            return true
+          end
+        end
+      end
+      if (invCount(ingotKey) or 0) > 0 then return true end
     end
   end
   return (invCount(ingotKey) or 0) > 0
@@ -2361,59 +2375,6 @@ ensureItem = function(key, depth)
 end
 """
 
-add(id="gear_auto_equip", type="toggle", tab="GEAR", label="Auto equip tier weapon/tool",
-    description="Keeps a tool from the selected tier equipped", default=False,
-    onEnable=GEAR_TIERS_CODE + r"""
-_G.RB_T_gear_equip = task.spawn(function()
-  while true do
-    local c = plr.Character; local h = hum()
-    if h and c then
-      local cur = h:FindFirstChildOfClass("Tool")
-      if not (cur and isTierTool(cur.Name)) then
-        local bp = plr:FindFirstChild("Backpack")
-        local pick = nil
-        if bp then
-          for _, t in ipairs(bp:GetChildren()) do
-            if t:IsA("Tool") and isTierTool(t.Name) then pick = t break end
-          end
-        end
-        if pick then pcall(function() h:EquipTool(pick) end) end
-      end
-    end
-    task.wait(0.8)
-  end
-end)
-""",
-    onDisable=r"if _G.RB_T_gear_equip then pcall(task.cancel, _G.RB_T_gear_equip) _G.RB_T_gear_equip = nil end")
-
-add(id="gear_auto_armor", type="toggle", tab="GEAR", label="Auto wear tier armour",
-    description="Equips + activates armour from the selected tier", default=False,
-    onEnable=GEAR_TIERS_CODE + r"""
-_G.RB_T_gear_armor = task.spawn(function()
-  while true do
-    local c = plr.Character; local h = hum()
-    if h and c then
-      local bp = plr:FindFirstChild("Backpack")
-      if bp then
-        for _, t in ipairs(bp:GetChildren()) do
-          if t:IsA("Tool") and isTierTool(t.Name) then
-            local n = string.lower(t.Name)
-            if string.find(n, "helmet", 1, true) or string.find(n, "chestplate", 1, true) or string.find(n, "chainmail", 1, true) or string.find(n, "vest", 1, true) or string.find(n, "hood", 1, true) or string.find(n, "suit", 1, true) then
-              pcall(function() h:EquipTool(t) end)
-              task.wait(0.25)
-              pcall(function() t:Activate() end)
-              task.wait(0.35)
-            end
-          end
-        end
-      end
-    end
-    task.wait(2.5)
-  end
-end)
-""",
-    onDisable=r"if _G.RB_T_gear_armor then pcall(task.cancel, _G.RB_T_gear_armor) _G.RB_T_gear_armor = nil end")
-
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
     onEnable=GEAR_TIERS_CODE + r"""
@@ -2424,6 +2385,50 @@ end
 _G.RB_CFG_GATHER_ON = false
 _G.RB_CFG_GEARAUTO_ON = true
 if type(_G.RB.log) == "function" then _G.RB.log("gear auto: started (other movers cancelled)") end
+local function autoGear()
+  local c = plr.Character; local h = c and c:FindFirstChildOfClass("Humanoid")
+  if not (c and h) then return end
+  local bp = plr:FindFirstChild("Backpack")
+  local t = tierKey()
+  local function inTier(nm, tk)
+    local x = string.lower(string.gsub(tostring(nm), " ", ""))
+    for _, k in ipairs(TIERS[tk] or {}) do
+      local dn = string.lower(string.gsub(tostring(defs[k] and defs[k].name or k), " ", ""))
+      if x == dn then return true end
+    end
+    return false
+  end
+  local function anyTier(nm)
+    for _, tk in ipairs({ "Tier 4", "Tier 3", "Tier 2", "Tier 1" }) do if inTier(nm, tk) then return true end end
+    return false
+  end
+  local function isWear(nm)
+    local l = string.lower(nm)
+    return l:find("helmet") or l:find("chestplate") or l:find("chainmail") or l:find("vest") or l:find("hood") or l:find("suit") or l:find("mantle") or l:find("rig") or l:find("rotaries")
+  end
+  if bp then
+    for _, t2 in ipairs(bp:GetChildren()) do
+      if t2:IsA("Tool") and isWear(t2.Name) and (inTier(t2.Name, t) or anyTier(t2.Name)) then
+        pcall(function() h:EquipTool(t2) end)
+        task.wait(0.2)
+        pcall(function() t2:Activate() end)
+        task.wait(0.25)
+      end
+    end
+  end
+  local cur = h:FindFirstChildOfClass("Tool")
+  if not (cur and (inTier(cur.Name, t) or anyTier(cur.Name))) then
+    if bp then
+      for _, t3 in ipairs(bp:GetChildren()) do
+        if t3:IsA("Tool") and not isWear(t3.Name) and (inTier(t3.Name, t) or anyTier(t3.Name)) then
+          pcall(function() h:EquipTool(t3) end)
+          task.wait(0.15)
+          break
+        end
+      end
+    end
+  end
+end
 _G.RB_T_gear_auto = task.spawn(function()
   local t = tierKey()
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
@@ -2435,6 +2440,7 @@ _G.RB_T_gear_auto = task.spawn(function()
       if type(_G.RB.log) == "function" then _G.RB.log("gear auto: switching to " .. t) end
     end
     passes = passes + 1
+    pcall(autoGear)
     local done = 0
     for _, key in ipairs(TIERS[t] or {}) do
       local ok = ensureItem(key, 0)
