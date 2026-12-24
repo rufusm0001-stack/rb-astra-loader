@@ -178,6 +178,7 @@ local function travelTo(dest, speed)
   end
   local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
   local lastT = os.clock()
+  local lastDbg = 0
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -189,6 +190,11 @@ local function travelTo(dest, speed)
     local nowT = os.clock()
     local dt = math.clamp(nowT - lastT, 0.001, 0.5)
     lastT = nowT
+    if nowT - lastDbg > 2 and type(_G.RB.log) == "function" then
+      lastDbg = nowT
+      local fd = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z).Magnitude
+      _G.RB.log(("TRAVELDBG cur=(%.0f,%.0f,%.0f) dest=(%.0f,%.0f,%.0f) fd=%.1f cruise=%.0f dt=%.3f"):format(cur.X, cur.Y, cur.Z, dest.X, dest.Y, dest.Z, fd, cruiseY, dt))
+    end
     if attackedNow() then
       if type(_G.RB.log) == "function" then _G.RB.log("travel: ATTACKED - escaping to Town Hall") end
       _G.RB_ATTACKED = os.clock()
@@ -2389,6 +2395,7 @@ local function travelToPos(dest, speed)
   end
   local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
   local lastT = os.clock()
+  local lastDbg = 0
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -2400,6 +2407,11 @@ local function travelToPos(dest, speed)
     local nowT = os.clock()
     local dt = math.clamp(nowT - lastT, 0.001, 0.5)
     lastT = nowT
+    if nowT - lastDbg > 2 and type(_G.RB.log) == "function" then
+      lastDbg = nowT
+      local fd = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z).Magnitude
+      _G.RB.log(("TRAVELDBG cur=(%.0f,%.0f,%.0f) dest=(%.0f,%.0f,%.0f) fd=%.1f cruise=%.0f dt=%.3f"):format(cur.X, cur.Y, cur.Z, dest.X, dest.Y, dest.Z, fd, cruiseY, dt))
+    end
     if attackedNow() then
       if type(_G.RB.log) == "function" then _G.RB.log("gear travel: ATTACKED - escaping to Town Hall") end
       _G.RB_ATTACKED = os.clock()
