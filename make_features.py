@@ -2221,14 +2221,28 @@ local function isTierTool(name)
   return false
 end
 local function tpTo(prefix)
+  local r = root()
+  if not r then return nil end
   local folder = workspace:FindFirstChild("Buildings") or workspace
+  local list = {}
   for _, m in ipairs(folder:GetDescendants()) do
     if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
       local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
-      local r = root()
-      if part and r then travelToPos(part.Position + Vector3.new(0, 5, 0)); return m end
+      if part then list[#list + 1] = { m = m, part = part, d = (part.Position - r.Position).Magnitude } end
     end
   end
+  table.sort(list, function(a, b) return a.d < b.d end)
+  for i = 1, math.min(#list, 3) do
+    local e = list[i]
+    local rr = root()
+    if rr then
+      local flat = Vector3.new(rr.Position.X - e.part.Position.X, 0, rr.Position.Z - e.part.Position.Z)
+      if flat.Magnitude < 0.2 then flat = Vector3.new(1, 0, 0) end
+      local stand = e.part.Position - flat.Unit * 4
+      if travelToPos(Vector3.new(stand.X, e.part.Position.Y + 5, stand.Z)) then return e.m end
+    end
+  end
+  return nil
 end
 local function gpPos(d)
   local par = d.Parent
@@ -2552,6 +2566,19 @@ ensureItem = function(key, depth)
   if depth > 4 or not key then return false end
   local def = defs[key] or {}
   if hasItem(key) then return true end
+  if def.job and tostring(plr:GetAttribute("Job") or "") ~= tostring(def.job) then
+    local Jobs = RS:WaitForChild("Remotes"):WaitForChild("Jobs")
+    pcall(function() Jobs:FireServer("take", def.job) end)
+    if type(_G.RB.log) == "function" then _G.RB.log("gear: taking job " .. tostring(def.job) .. " for " .. tostring(key)) end
+    for _ = 1, 15 do
+      if tostring(plr:GetAttribute("Job") or "") == tostring(def.job) then break end
+      task.wait(0.2)
+    end
+    if tostring(plr:GetAttribute("Job") or "") ~= tostring(def.job) then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: job change to " .. tostring(def.job) .. " failed (have " .. tostring(plr:GetAttribute("Job")) .. ")") end
+      return false
+    end
+  end
   if INGOT_ORE[key] then
     local ore = INGOT_ORE[key]
     for attempt = 1, 3 do
