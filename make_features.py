@@ -112,15 +112,18 @@ local function travelTo(dest, speed)
       local dir = flatTo / d
       local newPos = cur + dir * stepLen
       local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
-      if gy and (gy - cur.Y) > stepLen * 1.0 + 2.0 then
-        ok = false
-        if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
-        break
+      if gy then
+        local rise = gy - cur.Y
+        local drop = cur.Y - gy
+        if rise > math.max(2.0, stepLen * 0.55) or drop > 4.5 then
+          ok = false
+          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
+          break
+        end
+        newPos = Vector3.new(newPos.X, gy + 3, newPos.Z)
+      else
+        newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
       end
-      local targetY = gy and (gy + 3) or cur.Y
-      local ny = cur.Y + (targetY - cur.Y) * 0.3
-      if ny > cur.Y + 0.8 then ny = cur.Y + 0.8 elseif ny < cur.Y - 0.8 then ny = cur.Y - 0.8 end
-      newPos = Vector3.new(newPos.X, ny, newPos.Z)
       pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
       pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
       task.wait()
@@ -304,8 +307,20 @@ _G.RB_T_farm_gather = task.spawn(function()
       local best, bestd = nil, 1e9
       for id, v in pairs(PN.live) do
         if type(v) == "table" and v.node and kindOk(v.node.kind) then
-          local d = (v.node.cf.Position - root.Position).Magnitude
-          if d < bestd then bestd, best = d, v end
+          local skip = false
+          if v.node.kind == "crystal" or v.node.kind == "ore" then
+            local need = 0
+            pcall(function() need = PN.mineNeed and PN.mineNeed(v.node) or 0 end)
+            local have = 0
+            for _, cont in ipairs({ char(), plr:FindFirstChild("Backpack") }) do
+              if cont then for _, t in ipairs(cont:GetChildren()) do if t:IsA("Tool") then local l = string.lower(t.Name):gsub("%s+", "") if l:find("crystalpickaxe") or l:find("starmetalpickaxe") then have = math.max(have, 3) elseif l:find("ironpickaxe") then have = math.max(have, 2) elseif l:find("pickaxe") then have = math.max(have, 1) end end end end
+            end
+            if (tonumber(need) or 0) > have then skip = true end
+          end
+          if not skip then
+            local d = (v.node.cf.Position - root.Position).Magnitude
+            if d < bestd then bestd, best = d, v end
+          end
         end
       end
       if best then
@@ -1967,15 +1982,18 @@ local function travelToPos(dest)
       local dir = flatTo / d
       local newPos = cur + dir * stepLen
       local gy = groundYAt(newPos.X, newPos.Z, cur.Y)
-      if gy and (gy - cur.Y) > stepLen * 1.0 + 2.0 then
-        ok = false
-        if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
-        break
+      if gy then
+        local rise = gy - cur.Y
+        local drop = cur.Y - gy
+        if rise > math.max(2.0, stepLen * 0.55) or drop > 4.5 then
+          ok = false
+          if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: cliff/obstacle - rerouting") end
+          break
+        end
+        newPos = Vector3.new(newPos.X, gy + 3, newPos.Z)
+      else
+        newPos = Vector3.new(newPos.X, cur.Y, newPos.Z)
       end
-      local targetY = gy and (gy + 3) or cur.Y
-      local ny = cur.Y + (targetY - cur.Y) * 0.3
-      if ny > cur.Y + 0.8 then ny = cur.Y + 0.8 elseif ny < cur.Y - 0.8 then ny = cur.Y - 0.8 end
-      newPos = Vector3.new(newPos.X, ny, newPos.Z)
       pcall(function() rr.CFrame = CFrame.lookAt(newPos, newPos + dir) end)
       pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
       task.wait()
@@ -2133,13 +2151,41 @@ local function firePromptRaw(d)
   return true
 end
 local RAW_KIND = { Log = "tree", Stick = "tree", Stone = "rock", BigStone = "rock", Fiber = "fiber", IronOre = "ore", CopperOre = "ore", SteelOre = "ore", CrystalShard = "crystal" }
+local function pickLevel()
+  local best = 0
+  local function scan(cont)
+    if not cont then return end
+    for _, t in ipairs(cont:GetChildren()) do
+      if t:IsA("Tool") then
+        local l = string.lower(t.Name):gsub("%s+", "")
+        if l:find("crystalpickaxe") or l:find("starmetalpickaxe") then best = math.max(best, 3)
+        elseif l:find("ironpickaxe") then best = math.max(best, 2)
+        elseif l:find("pickaxe") then best = math.max(best, 1) end
+      end
+    end
+  end
+  local c = plr.Character
+  scan(c)
+  local h = c and c:FindFirstChildOfClass("Humanoid")
+  if h then scan(h) end
+  scan(plr:FindFirstChild("Backpack"))
+  return best
+end
+local function canMineNode(v)
+  local need = 0
+  pcall(function() need = PN.mineNeed and PN.mineNeed(v.node) or 0 end)
+  need = tonumber(need) or 0
+  return need <= pickLevel()
+end
 local function nearestNode(kind)
   local r = root()
   local best, bestd = nil, 1e9
   for id, v in pairs(PN.live) do
     if type(v) == "table" and v.node and v.node.kind == kind then
-      local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
-      if d < bestd then bestd, best = d, v end
+      if (kind ~= "crystal" and kind ~= "ore") or canMineNode(v) then
+        local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
+        if d < bestd then bestd, best = d, v end
+      end
     end
   end
   return best

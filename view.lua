@@ -120,6 +120,20 @@ end
 
 _G.RB_UI_REBUILD = rebuildFeatures
 pcall(rebuildFeatures)
+-- sync runtime config (_G.RB_CFG_*) to the values the rebuilt UI is displaying (defaults)
+do
+  local list = _G.RB_FEATURES
+  if type(list) == "table" then
+    for _, f in ipairs(list) do
+      if type(f) == "table" and type(f.onChange) == "string" and f.onChange ~= "" and f.default ~= nil then
+        local tp = tostring(f.type or "toggle")
+        if tp == "dropdown" or tp == "slider" or tp == "range" or tp == "pill" or tp == "keybind" then
+          pcall(runAction, f.onChange, f.default)
+        end
+      end
+    end
+  end
+end
 
 local conn = task.spawn(function()
   while ALIVE do
