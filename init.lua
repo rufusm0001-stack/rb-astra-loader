@@ -1,8 +1,8 @@
 -- loader.lua — one-line executor bootstrap for Astra Dragonforge.
 --
---   loadstring(game:HttpGet("https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/loader.lua"))()
+--   loadstring(game:HttpGet("https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/init.lua"))()
 --
--- Loads discovery.lua (dump + remote spy + command bridge + reloads ui.lua itself).
+-- Loads core.lua (dump + remote spy + command bridge + reloads ui.lua itself).
 -- Optional: _G.RB_BASE = "http://127.0.0.1:8765" before calling.
 
 local REPO = "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/"
@@ -22,14 +22,14 @@ local function notify(text)
   print("[astra] " .. text)
 end
 
-local ok, src = pcall(function() return game:HttpGet(REPO .. "discovery.lua", true) end)
+local ok, src = pcall(function() return game:HttpGet(REPO .. "core.lua", true) end)
 if not ok or type(src) ~= "string" or #src == 0 then
-  notify("discovery.lua fetch failed")
+  notify("core.lua fetch failed")
   return
 end
 local ok2, err = pcall(function() loadstring(src)() end)
 if not ok2 then
-  notify("discovery error: " .. tostring(err):sub(1, 120))
+  notify("core error: " .. tostring(err):sub(1, 120))
   return
 end
 notify("bridge online (F7 = dump)")

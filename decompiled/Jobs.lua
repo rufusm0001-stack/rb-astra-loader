@@ -1,5 +1,5 @@
 -- Script path: game:GetService("Players").Loserbroskeys123.PlayerScripts.Jobs
--- Decompile time: 21.11 ms
+-- Decompile time: 21.17 ms
 
 local Frame_3, Frame_4, Frame_5, Frame_6, Medium_3, SemiBold_2, SemiBold_3, TextButton_3, color, desc, name, setOpen,
     v1, v2, v3, v4

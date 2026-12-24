@@ -1,5 +1,11 @@
 [
  {
+  "id": "sec_harvest",
+  "type": "section",
+  "tab": "FARM",
+  "label": "Harvest"
+ },
+ {
   "id": "farm_kind",
   "type": "dropdown",
   "tab": "FARM",
@@ -17,6 +23,56 @@
    "All"
   ],
   "onChange": "_G.RB_CFG_NODE_KIND = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "farm_auto_gather",
+  "type": "toggle",
+  "tab": "FARM",
+  "label": "Auto gather nodes (hit / pick)",
+  "description": "Teleports to nearest node of the selected kind and hits it",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\n\nlocal function kindOk(kind)\n  local want = _G.RB_CFG_NODE_KIND or \"tree\"\n  return want == \"All\" or kind == tostring(want)\nend\n_G.RB_T_farm_gather = task.spawn(function()\n  while true do\n    local root = hrp()\n    if root then\n      local best, bestd = nil, 1e9\n      for id, v in pairs(PN.live) do\n        if v.node and kindOk(v.node.kind) then\n          local d = (v.node.cf.Position - root.Position).Magnitude\n          if d < bestd then bestd, best = d, v end\n        end\n      end\n      if best then\n        local node = best.node\n        root.CFrame = CFrame.new(node.cf.Position + Vector3.new(0, 4, 0))\n        task.wait(0.16)\n        local kind = node.kind\n        if kind == \"tree\" or kind == \"rock\" or kind == \"ore\" or kind == \"crystal\" then\n          local power = tonumber(_G.RB_CFG_HITPOWER) or 3\n          pcall(function() Gather:FireServer(\"hit\", node.id, power) end)\n        else\n          for _, d in ipairs(workspace:GetDescendants()) do\n            if d:IsA(\"ProximityPrompt\") and d.Enabled then\n              local at = string.lower(tostring(d.ActionText or \"\"))\n              if at:find(\"pick\") or at:find(\"harvest\") then firePrompt(d) break end\n            end\n          end\n        end\n        local delay = (tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000\n        task.wait(delay + math.random() * 0.1)\n      else\n        task.wait(0.4)\n      end\n    else\n      task.wait(0.3)\n    end\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_farm_gather then pcall(task.cancel, _G.RB_T_farm_gather) _G.RB_T_farm_gather = nil end"
+ },
+ {
+  "id": "farm_auto_prompts",
+  "type": "toggle",
+  "tab": "FARM",
+  "label": "Auto fire nearby pick / harvest prompts",
+  "description": "Berries, crops, reeds - fires Pick up / Pick berries / Harvest prompts near you",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_farm_prompts = task.spawn(function()\n  while true do\n    local r = hrp()\n    if r then\n      for _, d in ipairs(workspace:GetDescendants()) do\n        if d:IsA(\"ProximityPrompt\") and d.Enabled then\n          local at = string.lower(tostring(d.ActionText or \"\"))\n          if at:find(\"pick\") or at:find(\"harvest\") then\n            local pp = promptPos(d)\n            if pp and (pp - r.Position).Magnitude < 40 then\n              r.CFrame = CFrame.new(pp + Vector3.new(0, 4, 0))\n              task.wait(0.12)\n              firePrompt(d)\n            end\n          end\n        end\n      end\n    end\n    task.wait(0.7 + math.random() * 0.4)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_farm_prompts then pcall(task.cancel, _G.RB_T_farm_prompts) _G.RB_T_farm_prompts = nil end"
+ },
+ {
+  "id": "farm_gather_delay",
+  "type": "slider",
+  "tab": "FARM",
+  "label": "Gather delay (ms)",
+  "description": "Pause between hits",
+  "min": 100,
+  "max": 1000,
+  "step": 50,
+  "default": 250,
+  "onChange": "_G.RB_CFG_GATHER_DELAY = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "farm_hit_power",
+  "type": "slider",
+  "tab": "FARM",
+  "label": "Hit power arg",
+  "description": "Third argument sent to Gather hit (1-20)",
+  "min": 1,
+  "max": 20,
+  "step": 1,
+  "default": 3,
+  "onChange": "_G.RB_CFG_HITPOWER = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "sec_drops",
+  "type": "section",
+  "tab": "FARM",
+  "label": "Drops"
  },
  {
   "id": "farm_drop_filter",
@@ -46,42 +102,32 @@
   "label": "Auto pick up drops",
   "description": "Teleport to nearest matching drop and take it",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\n_G.RB_T_farm_drops = task.spawn(function()\n  while true do\n    local h = hrp(); local drops = workspace:FindFirstChild(\"Drops\")\n    local flt = _G.RB_CFG_DROP_FILTER or \"All\"\n    if h and drops then\n      local best, bestd = nil, 1e9\n      for _, d in ipairs(drops:GetChildren()) do\n        if flt == \"All\" or tostring(d.Name) == tostring(flt) then\n          local part = partOf(d)\n          if part then\n            local dist = (part.Position - h.Position).Magnitude\n            if dist < bestd then bestd, best = dist, part end\n          end\n        end\n      end\n      if best and bestd < 400 then\n        h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0))\n        task.wait(0.12)\n        pcall(function() Gather:FireServer(\"take\", best) end)\n        task.wait(0.22 + math.random() * 0.12)\n      else\n        task.wait(0.35)\n      end\n    else\n      task.wait(0.3)\n    end\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\n_G.RB_T_farm_drops = task.spawn(function()\n  while true do\n    local h = hrp(); local drops = workspace:FindFirstChild(\"Drops\")\n    local flt = _G.RB_CFG_DROP_FILTER or \"All\"\n    if h and drops then\n      local best, bestd = nil, 1e9\n      for _, d in ipairs(drops:GetChildren()) do\n        if flt == \"All\" or tostring(d.Name) == tostring(flt) then\n          local part = partOf(d)\n          if part then\n            local dist = (part.Position - h.Position).Magnitude\n            if dist < bestd then bestd, best = dist, part end\n          end\n        end\n      end\n      if best and bestd < 400 then\n        h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0))\n        task.wait(0.12)\n        pcall(function() Gather:FireServer(\"take\", best) end)\n        task.wait(0.22 + math.random() * 0.12)\n      else\n        task.wait(0.35)\n      end\n    else\n      task.wait(0.3)\n    end\n  end\nend)\n",
   "onDisable": "if _G.RB_T_farm_drops then pcall(task.cancel, _G.RB_T_farm_drops) _G.RB_T_farm_drops = nil end"
  },
  {
-  "id": "farm_auto_gather",
+  "id": "farm_tp_drop",
+  "type": "button",
+  "tab": "FARM",
+  "label": "Teleport to nearest selected drop",
+  "description": "Uses the Drops to collect filter",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal h = hrp(); local drops = workspace:FindFirstChild(\"Drops\")\nlocal flt = _G.RB_CFG_DROP_FILTER or \"All\"\nif h and drops then\n  local best, bestd = nil, 1e9\n  for _, d in ipairs(drops:GetChildren()) do\n    if flt == \"All\" or tostring(d.Name) == tostring(flt) then\n      local part = partOf(d)\n      if part then\n        local dist = (part.Position - h.Position).Magnitude\n        if dist < bestd then bestd, best = dist, part end\n      end\n    end\n  end\n  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end\nend\n"
+ },
+ {
+  "id": "sec_jobs_&_esp",
+  "type": "section",
+  "tab": "FARM",
+  "label": "Jobs & ESP"
+ },
+ {
+  "id": "farm_auto_job",
   "type": "toggle",
   "tab": "FARM",
-  "label": "Auto gather nodes (hit / pick)",
-  "description": "Teleports to nearest node of the selected kind and hits it",
+  "label": "Auto Job Board (teleport + pick job)",
+  "description": "Fires the nearest 'Pick a job' prompt",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\n\nlocal function kindOk(kind)\n  local want = _G.RB_CFG_NODE_KIND or \"tree\"\n  return want == \"All\" or kind == tostring(want)\nend\n_G.RB_T_farm_gather = task.spawn(function()\n  while true do\n    local root = hrp()\n    if root then\n      local best, bestd = nil, 1e9\n      for id, v in pairs(PN.live) do\n        if v.node and kindOk(v.node.kind) then\n          local d = (v.node.cf.Position - root.Position).Magnitude\n          if d < bestd then bestd, best = d, v end\n        end\n      end\n      if best then\n        local node = best.node\n        root.CFrame = CFrame.new(node.cf.Position + Vector3.new(0, 4, 0))\n        task.wait(0.16)\n        local kind = node.kind\n        if kind == \"tree\" or kind == \"rock\" or kind == \"ore\" or kind == \"crystal\" then\n          local power = tonumber(_G.RB_CFG_HITPOWER) or 3\n          pcall(function() Gather:FireServer(\"hit\", node.id, power) end)\n        else\n          local prompt = nil\n          for _, d in ipairs(workspace:GetDescendants()) do\n            if d:IsA(\"ProximityPrompt\") and d.Enabled then\n              local at = string.lower(tostring(d.ActionText or \"\"))\n              if at:find(\"pick\") or at:find(\"harvest\") then prompt = d break end\n            end\n          end\n          if prompt and type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, prompt) end\n        end\n        local delay = (tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000\n        task.wait(delay + math.random() * 0.1)\n      else\n        task.wait(0.4)\n      end\n    else\n      task.wait(0.3)\n    end\n  end\nend)\n",
-  "onDisable": "if _G.RB_T_farm_gather then pcall(task.cancel, _G.RB_T_farm_gather) _G.RB_T_farm_gather = nil end"
- },
- {
-  "id": "farm_gather_delay",
-  "type": "slider",
-  "tab": "FARM",
-  "label": "Gather delay (ms)",
-  "description": "Pause between hits",
-  "min": 100,
-  "max": 1000,
-  "step": 50,
-  "default": 250,
-  "onChange": "_G.RB_CFG_GATHER_DELAY = _G.RB_LAST_VALUE"
- },
- {
-  "id": "farm_hit_power",
-  "type": "slider",
-  "tab": "FARM",
-  "label": "Hit power arg",
-  "description": "Third argument sent to Gather hit (1-20)",
-  "min": 1,
-  "max": 20,
-  "step": 1,
-  "default": 3,
-  "onChange": "_G.RB_CFG_HITPOWER = _G.RB_LAST_VALUE"
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_farm_job = task.spawn(function()\n  while true do\n    local target = nil\n    for _, d in ipairs(workspace:GetDescendants()) do\n      if d:IsA(\"ProximityPrompt\") and d.Enabled then\n        local at = string.lower(tostring(d.ActionText or \"\"))\n        if at:find(\"pick a job\") then target = d break end\n      end\n    end\n    if target then\n      local r = hrp()\n      local pp = promptPos(target)\n      if r and pp then r.CFrame = CFrame.new(pp + Vector3.new(0, 5, 0)) end\n      task.wait(0.25)\n      firePrompt(target)\n    end\n    task.wait(5)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_farm_job then pcall(task.cancel, _G.RB_T_farm_job) _G.RB_T_farm_job = nil end"
  },
  {
   "id": "farm_node_esp",
@@ -90,7 +136,7 @@
   "label": "ESP: resource nodes (kind + distance)",
   "description": "Labels on tree / rock / ore / crystal nodes from PlanetNodes",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal gui = _G.RB_ESP_NODES\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_NodeESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_NODES = gui\nend\nlocal slots = {}\nlocal COLORS = {\n  tree = Color3.fromRGB(255, 170, 60), rock = Color3.fromRGB(190, 190, 200),\n  ore = Color3.fromRGB(120, 200, 255), crystal = Color3.fromRGB(255, 90, 255),\n  fiber = Color3.fromRGB(160, 255, 120), food = Color3.fromRGB(255, 90, 90), crop = Color3.fromRGB(255, 230, 90),\n}\nlocal function makeSlot()\n  local l = Instance.new(\"TextLabel\"); l.BackgroundTransparency = 1; l.Size = UDim2.fromOffset(110, 14)\n  l.TextSize = 11; l.Font = Enum.Font.Code; l.TextStrokeTransparency = 0.4; l.Visible = false; l.Parent = gui\n  return l\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_farm_nodeesp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local root = hrp(); local rp = root and root.Position; local n = 0\n  if cam and rp then\n    local want = _G.RB_CFG_NODE_KIND or \"tree\"\n    for id, v in pairs(PN.live) do\n      if n >= 50 then break end\n      if v.node and (want == \"All\" or v.node.kind == want) then\n        local pos = v.node.cf.Position\n        local d = (pos - rp).Magnitude\n        if d < 300 then\n          local sp, on = cam:WorldToViewportPoint(pos)\n          if on then\n            n = n + 1\n            local it = slots[n]; if not it then it = makeSlot(); slots[n] = it end\n            it.Visible = true\n            it.Position = UDim2.new(0, sp.X - 55, 0, sp.Y - 16)\n            it.TextColor3 = COLORS[v.node.kind] or Color3.fromRGB(255, 255, 255)\n            it.Text = string.format(\"%s [%d]\", tostring(v.node.kind), math.floor(d))\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].Visible = false end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal gui = _G.RB_ESP_NODES\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_NodeESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_NODES = gui\nend\nlocal slots = {}\nlocal COLORS = {\n  tree = Color3.fromRGB(255, 170, 60), rock = Color3.fromRGB(190, 190, 200),\n  ore = Color3.fromRGB(120, 200, 255), crystal = Color3.fromRGB(255, 90, 255),\n  fiber = Color3.fromRGB(160, 255, 120), food = Color3.fromRGB(255, 90, 90), crop = Color3.fromRGB(255, 230, 90),\n}\nlocal function makeSlot()\n  local l = Instance.new(\"TextLabel\"); l.BackgroundTransparency = 1; l.Size = UDim2.fromOffset(110, 14)\n  l.TextSize = 11; l.Font = Enum.Font.Code; l.TextStrokeTransparency = 0.4; l.Visible = false; l.Parent = gui\n  return l\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_farm_nodeesp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local root = hrp(); local rp = root and root.Position; local n = 0\n  if cam and rp then\n    local want = _G.RB_CFG_NODE_KIND or \"tree\"\n    for id, v in pairs(PN.live) do\n      if n >= 50 then break end\n      if v.node and (want == \"All\" or v.node.kind == want) then\n        local pos = v.node.cf.Position\n        local d = (pos - rp).Magnitude\n        if d < 300 then\n          local sp, on = cam:WorldToViewportPoint(pos)\n          if on then\n            n = n + 1\n            local it = slots[n]; if not it then it = makeSlot(); slots[n] = it end\n            it.Visible = true\n            it.Position = UDim2.new(0, sp.X - 55, 0, sp.Y - 16)\n            it.TextColor3 = COLORS[v.node.kind] or Color3.fromRGB(255, 255, 255)\n            it.Text = string.format(\"%s [%d]\", tostring(v.node.kind), math.floor(d))\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].Visible = false end\nend)\n",
   "onDisable": "if _G.RB_C_farm_nodeesp then pcall(function() _G.RB_C_farm_nodeesp:Disconnect() end) _G.RB_C_farm_nodeesp = nil end if _G.RB_ESP_NODES then pcall(function() _G.RB_ESP_NODES:Destroy() end) _G.RB_ESP_NODES = nil end"
  },
  {
@@ -100,44 +146,59 @@
   "label": "ESP: drops (boxes)",
   "description": "Boxes with item name and distance",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal gui = _G.RB_ESP_DROPS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_DropESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_DROPS = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)\n  bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Color = Color3.fromRGB(255, 140, 40); st.Thickness = 1.5\n  st.Transparency = 0.1; st.Parent = bx\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 80, 0, 14)\n  tag.Position = UDim2.new(0.5, -40, 0, -16); tag.TextColor3 = Color3.fromRGB(255, 200, 100)\n  tag.TextSize = 11; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder\n  return { holder = holder, bx = bx, tag = tag }\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_farm_dropesp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local drops = workspace:FindFirstChild(\"Drops\")\n  local root = hrp(); local rp = root and root.Position\n  local n = 0\n  if drops and cam then\n    for _, d in ipairs(drops:GetChildren()) do\n      if n >= 60 then break end\n      local part = partOf(d)\n      if part then\n        local p = part.Position\n        local ok1, top = pcall(function() return cam:WorldToViewportPoint(p + Vector3.new(0, 1.5, 0)) end)\n        local ok2, bot = pcall(function() return cam:WorldToViewportPoint(p - Vector3.new(0, 1.5, 0)) end)\n        if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n          n = n + 1\n          local it = slots[n]\n          if not it then it = makeSlot(); slots[n] = it end\n          it.holder.Visible = true\n          local h = math.clamp(math.abs(bot.Y - top.Y), 16, 260)\n          local w = math.clamp(h * 0.6, 16, 150)\n          local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n          it.holder.Position = UDim2.new(0, cx - w / 2, 0, cy - h / 2)\n          it.holder.Size = UDim2.fromOffset(w, h)\n          local dist = rp and (p - rp).Magnitude or 0\n          it.tag.Text = string.format(\"%s [%d]\", tostring(d.Name), math.floor(dist + 0.5))\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal gui = _G.RB_ESP_DROPS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_DropESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_DROPS = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)\n  bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Color = Color3.fromRGB(255, 140, 40); st.Thickness = 1.5\n  st.Transparency = 0.1; st.Parent = bx\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 80, 0, 14)\n  tag.Position = UDim2.new(0.5, -40, 0, -16); tag.TextColor3 = Color3.fromRGB(255, 200, 100)\n  tag.TextSize = 11; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder\n  return { holder = holder, bx = bx, tag = tag }\nend\nlocal cam = workspace.CurrentCamera\n_G.RB_C_farm_dropesp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local drops = workspace:FindFirstChild(\"Drops\")\n  local root = hrp(); local rp = root and root.Position\n  local n = 0\n  if drops and cam then\n    for _, d in ipairs(drops:GetChildren()) do\n      if n >= 60 then break end\n      local part = partOf(d)\n      if part then\n        local p = part.Position\n        local ok1, top = pcall(function() return cam:WorldToViewportPoint(p + Vector3.new(0, 1.5, 0)) end)\n        local ok2, bot = pcall(function() return cam:WorldToViewportPoint(p - Vector3.new(0, 1.5, 0)) end)\n        if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n          n = n + 1\n          local it = slots[n]\n          if not it then it = makeSlot(); slots[n] = it end\n          it.holder.Visible = true\n          local h = math.clamp(math.abs(bot.Y - top.Y), 16, 260)\n          local w = math.clamp(h * 0.6, 16, 150)\n          local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n          it.holder.Position = UDim2.new(0, cx - w / 2, 0, cy - h / 2)\n          it.holder.Size = UDim2.fromOffset(w, h)\n          local dist = rp and (p - rp).Magnitude or 0\n          it.tag.Text = string.format(\"%s [%d]\", tostring(d.Name), math.floor(dist + 0.5))\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
   "onDisable": "if _G.RB_C_farm_dropesp then pcall(function() _G.RB_C_farm_dropesp:Disconnect() end) _G.RB_C_farm_dropesp = nil end if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end"
  },
  {
-  "id": "farm_tp_drop",
-  "type": "button",
-  "tab": "FARM",
-  "label": "Teleport to nearest selected drop",
-  "description": "Uses the Drops to collect filter",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal h = hrp(); local drops = workspace:FindFirstChild(\"Drops\")\nlocal flt = _G.RB_CFG_DROP_FILTER or \"All\"\nif h and drops then\n  local best, bestd = nil, 1e9\n  for _, d in ipairs(drops:GetChildren()) do\n    if flt == \"All\" or tostring(d.Name) == tostring(flt) then\n      local part = partOf(d)\n      if part then\n        local dist = (part.Position - h.Position).Magnitude\n        if dist < bestd then bestd, best = dist, part end\n      end\n    end\n  end\n  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end\nend\n"
- },
- {
-  "id": "farm_auto_job",
-  "type": "toggle",
-  "tab": "FARM",
-  "label": "Auto Job Board (teleport + pick job)",
-  "description": "Fires the nearest 'Pick a job' prompt",
-  "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.5))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n_G.RB_T_farm_job = task.spawn(function()\n  while true do\n    local target = nil\n    for _, d in ipairs(workspace:GetDescendants()) do\n      if d:IsA(\"ProximityPrompt\") and d.Enabled then\n        local at = string.lower(tostring(d.ActionText or \"\"))\n        if at:find(\"pick a job\") then target = d break end\n      end\n    end\n    if target then\n      local r = hrp()\n      local par = target.Parent\n      local bf = par and (par:IsA(\"BasePart\") and par or par:FindFirstChildWhichIsA(\"BasePart\"))\n      if r and bf then r.CFrame = CFrame.new(bf.Position + Vector3.new(0, 5, 0)) end\n      task.wait(0.25)\n      firePrompt(target)\n    end\n    task.wait(5)\n  end\nend)\n",
-  "onDisable": "if _G.RB_T_farm_job then pcall(task.cancel, _G.RB_T_farm_job) _G.RB_T_farm_job = nil end"
+  "id": "sec_attacks",
+  "type": "section",
+  "tab": "COMBAT",
+  "label": "Attacks"
  },
  {
   "id": "combat_auto_swing",
   "type": "toggle",
   "tab": "COMBAT",
-  "label": "Auto swing / attack (activate tool)",
+  "label": "Auto swing (equip tool + Activate)",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\n_G.RB_T_combat_swing = task.spawn(function()\n  while true do\n    local c = char(); local h = hum()\n    if h and c then\n      local tool = h:FindFirstChildOfClass(\"Tool\")\n      if not tool then\n        local bp = plr:FindFirstChild(\"Backpack\")\n        tool = bp and bp:FindFirstChildWhichIsA(\"Tool\")\n        if tool then pcall(function() h:EquipTool(tool) end) end\n      end\n      if tool then pcall(function() tool:Activate() end) end\n    end\n    task.wait(0.3 + math.random() * 0.15)\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_combat_swing = task.spawn(function()\n  while true do\n    local c = char(); local h = hum()\n    if h and c then\n      local tool = h:FindFirstChildOfClass(\"Tool\")\n      if not tool then\n        local bp = plr:FindFirstChild(\"Backpack\")\n        tool = bp and bp:FindFirstChildWhichIsA(\"Tool\")\n        if tool then pcall(function() h:EquipTool(tool) end) end\n      end\n      if tool then pcall(function() tool:Activate() end) end\n    end\n    task.wait(0.3 + math.random() * 0.15)\n  end\nend)\n",
   "onDisable": "if _G.RB_T_combat_swing then pcall(task.cancel, _G.RB_T_combat_swing) _G.RB_T_combat_swing = nil end"
+ },
+ {
+  "id": "combat_auto_punch",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Auto punch / attack (mouse clicks)",
+  "description": "Clicks for you even with no tool equipped (punch)",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal AnimAction = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):FindFirstChild(\"AnimAction\")\n_G.RB_T_combat_punch = task.spawn(function()\n  while true do\n    local delay = (tonumber(_G.RB_CFG_PUNCH_DELAY) or 180) / 1000\n    if type(mouse1click) == \"function\" then\n      pcall(mouse1click)\n    elseif AnimAction then\n      pcall(function() AnimAction:FireServer(\"PunchJab\") end)\n    end\n    task.wait(delay)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_combat_punch then pcall(task.cancel, _G.RB_T_combat_punch) _G.RB_T_combat_punch = nil end"
+ },
+ {
+  "id": "combat_punch_delay",
+  "type": "slider",
+  "tab": "COMBAT",
+  "label": "Punch delay (ms)",
+  "min": 80,
+  "max": 600,
+  "step": 20,
+  "default": 180,
+  "onChange": "_G.RB_CFG_PUNCH_DELAY = _G.RB_LAST_VALUE"
  },
  {
   "id": "combat_killaura",
   "type": "toggle",
   "tab": "COMBAT",
-  "label": "Kill aura (face + swing at nearby players)",
+  "label": "Kill aura (swing at nearby players)",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\n_G.RB_T_combat_aura = task.spawn(function()\n  local plrs = game:GetService(\"Players\")\n  while true do\n    local c = char(); local h = hum(); local r = hrp()\n    if h and c and r then\n      local best, bestd = nil, 16\n      for _, p in ipairs(plrs:GetPlayers()) do\n        if p ~= plr and p.Character then\n          local pr = p.Character:FindFirstChild(\"HumanoidRootPart\")\n          local ph = p.Character:FindFirstChildOfClass(\"Humanoid\")\n          if pr and ph and ph.Health > 0 then\n            local d = (pr.Position - r.Position).Magnitude\n            if d < bestd then bestd, best = d, pr end\n          end\n        end\n      end\n      if best then\n        local tool = h:FindFirstChildOfClass(\"Tool\")\n        if tool then pcall(function() tool:Activate() end) end\n      end\n    end\n    task.wait(0.25 + math.random() * 0.1)\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_combat_aura = task.spawn(function()\n  local plrs = game:GetService(\"Players\")\n  while true do\n    local c = char(); local h = hum(); local r = hrp()\n    if h and c and r then\n      local best, bestd = nil, 16\n      for _, p in ipairs(plrs:GetPlayers()) do\n        if p ~= plr and p.Character then\n          local pr = p.Character:FindFirstChild(\"HumanoidRootPart\")\n          local ph = p.Character:FindFirstChildOfClass(\"Humanoid\")\n          if pr and ph and ph.Health > 0 then\n            local d = (pr.Position - r.Position).Magnitude\n            if d < bestd then bestd, best = d, pr end\n          end\n        end\n      end\n      if best then\n        local tool = h:FindFirstChildOfClass(\"Tool\")\n        if tool then pcall(function() tool:Activate() end) end\n      end\n    end\n    task.wait(0.25 + math.random() * 0.1)\n  end\nend)\n",
   "onDisable": "if _G.RB_T_combat_aura then pcall(task.cancel, _G.RB_T_combat_aura) _G.RB_T_combat_aura = nil end"
+ },
+ {
+  "id": "sec_movement",
+  "type": "section",
+  "tab": "COMBAT",
+  "label": "Movement"
  },
  {
   "id": "combat_noclip",
@@ -145,7 +206,7 @@
   "tab": "COMBAT",
   "label": "Noclip",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\n_G.RB_T_combat_noclip = task.spawn(function()\n  while true do\n    local c = char()\n    if c then\n      for _, d in ipairs(c:GetDescendants()) do\n        if d:IsA(\"BasePart\") then pcall(function() d.CanCollide = false end) end\n      end\n    end\n    task.wait(0.1)\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_combat_noclip = task.spawn(function()\n  while true do\n    local c = char()\n    if c then\n      for _, d in ipairs(c:GetDescendants()) do\n        if d:IsA(\"BasePart\") then pcall(function() d.CanCollide = false end) end\n      end\n    end\n    task.wait(0.1)\n  end\nend)\n",
   "onDisable": "if _G.RB_T_combat_noclip then pcall(task.cancel, _G.RB_T_combat_noclip) _G.RB_T_combat_noclip = nil end"
  },
  {
@@ -154,7 +215,7 @@
   "tab": "COMBAT",
   "label": "Fly (WASD + Space/Ctrl, CFrame)",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal UIS = game:GetService(\"UserInputService\")\n_G.RB_T_combat_fly = task.spawn(function()\n  while true do\n    local c = char(); local r = hrp(); local h = hum()\n    if r and c and h then\n      h.PlatformStand = true\n      local cam = workspace.CurrentCamera\n      if cam then\n        local move = Vector3.new(0, 0, 0)\n        if UIS:IsKeyDown(Enum.KeyCode.W) then move = move + cam.CFrame.LookVector end\n        if UIS:IsKeyDown(Enum.KeyCode.S) then move = move - cam.CFrame.LookVector end\n        if UIS:IsKeyDown(Enum.KeyCode.A) then move = move - cam.CFrame.RightVector end\n        if UIS:IsKeyDown(Enum.KeyCode.D) then move = move + cam.CFrame.RightVector end\n        if UIS:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0, 1, 0) end\n        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0, 1, 0) end\n        if move.Magnitude > 0 then\n          local sp = tonumber(_G.RB_CFG_FLYSPEED) or 60\n          r.CFrame = r.CFrame + move.Unit * sp * (1 / 60)\n        end\n      end\n    end\n    task.wait()\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal UIS = game:GetService(\"UserInputService\")\n_G.RB_T_combat_fly = task.spawn(function()\n  while true do\n    local c = char(); local r = hrp(); local h = hum()\n    if r and c and h then\n      h.PlatformStand = true\n      local cam = workspace.CurrentCamera\n      if cam then\n        local move = Vector3.new(0, 0, 0)\n        if UIS:IsKeyDown(Enum.KeyCode.W) then move = move + cam.CFrame.LookVector end\n        if UIS:IsKeyDown(Enum.KeyCode.S) then move = move - cam.CFrame.LookVector end\n        if UIS:IsKeyDown(Enum.KeyCode.A) then move = move - cam.CFrame.RightVector end\n        if UIS:IsKeyDown(Enum.KeyCode.D) then move = move + cam.CFrame.RightVector end\n        if UIS:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0, 1, 0) end\n        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0, 1, 0) end\n        if move.Magnitude > 0 then\n          local sp = tonumber(_G.RB_CFG_FLYSPEED) or 60\n          r.CFrame = r.CFrame + move.Unit * sp * (1 / 60)\n        end\n      end\n    end\n    task.wait()\n  end\nend)\n",
   "onDisable": "if _G.RB_T_combat_fly then pcall(task.cancel, _G.RB_T_combat_fly) _G.RB_T_combat_fly = nil end local p = game:GetService('Players').LocalPlayer local h = p.Character and p.Character:FindFirstChildOfClass('Humanoid') if h then h.PlatformStand = false end"
  },
  {
@@ -173,7 +234,13 @@
   "type": "button",
   "tab": "COMBAT",
   "label": "Teleport to nearest player",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal plrs = game:GetService(\"Players\")\nlocal root = hrp()\nif root then\n  local best, bestd = nil, 1e9\n  for _, p in ipairs(plrs:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local pr = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if pr then\n        local d = (pr.Position - root.Position).Magnitude\n        if d < bestd then bestd, best = d, pr end\n      end\n    end\n  end\n  if best then root.CFrame = CFrame.new(best.Position + Vector3.new(0, 4, 4)) end\nend\n"
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal plrs = game:GetService(\"Players\")\nlocal root = hrp()\nif root then\n  local best, bestd = nil, 1e9\n  for _, p in ipairs(plrs:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local pr = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if pr then\n        local d = (pr.Position - root.Position).Magnitude\n        if d < bestd then bestd, best = d, pr end\n      end\n    end\n  end\n  if best then root.CFrame = CFrame.new(best.Position + Vector3.new(0, 4, 4)) end\nend\n"
+ },
+ {
+  "id": "sec_character",
+  "type": "section",
+  "tab": "PLAYER",
+  "label": "Character"
  },
  {
   "id": "player_speed",
@@ -207,32 +274,11 @@
   "onClick": "\n_G.RB_CFG_SPEED = 16\n_G.RB_CFG_JUMP = 50\nlocal p = game:GetService(\"Players\").LocalPlayer\nlocal h = p.Character and p.Character:FindFirstChildOfClass(\"Humanoid\")\nif h then h.WalkSpeed = 16; h.JumpPower = 50 end\n"
  },
  {
-  "id": "player_tp_job",
-  "type": "button",
-  "tab": "PLAYER",
-  "label": "Teleport: Job Board",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal r = hrp()\nif r then r.CFrame = CFrame.new(-14968, 27510, -15646) end\n"
- },
- {
-  "id": "player_tp_craft",
-  "type": "button",
-  "tab": "PLAYER",
-  "label": "Teleport: Crafting Table",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal r = hrp()\nif r then r.CFrame = CFrame.new(-14033, 26482, -15254) end\n"
- },
- {
-  "id": "player_tp_townhall",
-  "type": "button",
-  "tab": "PLAYER",
-  "label": "Teleport: Town Hall",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal r = hrp()\nlocal th = workspace:FindFirstChild(\"TownHalls\")\nif th and r then\n  local model = th:FindFirstChildWhichIsA(\"Model\", true) or th:FindFirstChildWhichIsA(\"Model\")\n  local part = model and (model.PrimaryPart or model:FindFirstChildWhichIsA(\"BasePart\", true))\n  if part then r.CFrame = CFrame.new(part.Position + Vector3.new(0, 12, 0)) end\nend\n"
- },
- {
   "id": "player_respawn",
   "type": "button",
   "tab": "PLAYER",
   "label": "Respawn (reset character)",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal h = hum()\nif h then h.Health = 0 end\n"
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal h = hum()\nif h then h.Health = 0 end\n"
  },
  {
   "id": "player_antiafk",
@@ -240,24 +286,273 @@
   "tab": "PLAYER",
   "label": "Anti-AFK (tiny jiggle)",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\n_G.RB_T_player_antiafk = task.spawn(function()\n  while true do\n    local r = hrp()\n    if r then\n      local cf = r.CFrame\n      r.CFrame = cf * CFrame.new(0, 0.05, 0)\n      task.wait(0.4)\n      r.CFrame = cf\n    end\n    task.wait(25 + math.random() * 10)\n  end\nend)\n",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_player_antiafk = task.spawn(function()\n  while true do\n    local r = hrp()\n    if r then\n      local cf = r.CFrame\n      r.CFrame = cf * CFrame.new(0, 0.05, 0)\n      task.wait(0.4)\n      r.CFrame = cf\n    end\n    task.wait(25 + math.random() * 10)\n  end\nend)\n",
   "onDisable": "if _G.RB_T_player_antiafk then pcall(task.cancel, _G.RB_T_player_antiafk) _G.RB_T_player_antiafk = nil end"
  },
  {
-  "id": "misc_esp_players",
+  "id": "player_esp",
   "type": "toggle",
-  "tab": "MISC",
+  "tab": "PLAYER",
   "label": "ESP: players (boxes + health)",
   "description": "Box outlines, name, health and distance",
   "default": false,
-  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal gui = _G.RB_ESP_PLAYERS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_PlayerESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_PLAYERS = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)\n  bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Color = Color3.fromRGB(255, 70, 50); st.Thickness = 1.5\n  st.Transparency = 0.05; st.Parent = bx\n  local barBg = Instance.new(\"Frame\"); barBg.Size = UDim2.new(0, 3, 1, 0); barBg.Position = UDim2.new(0, -6, 0, 0)\n  barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = holder\n  local bar = Instance.new(\"Frame\"); bar.Size = UDim2.new(1, 0, 1, 0); bar.AnchorPoint = Vector2.new(0, 1)\n  bar.Position = UDim2.new(0, 0, 1, 0); bar.BackgroundColor3 = Color3.fromRGB(80, 230, 90); bar.BorderSizePixel = 0; bar.Parent = barBg\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 100, 0, 16)\n  tag.Position = UDim2.new(0.5, -50, 0, -18); tag.TextColor3 = Color3.fromRGB(255, 120, 100)\n  tag.TextSize = 12; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder\n  return { holder = holder, bx = bx, tag = tag, bar = bar }\nend\n_G.RB_C_misc_espplayers = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local plrs = game:GetService(\"Players\")\n  local cam = workspace.CurrentCamera\n  local me = hrp()\n  local n = 0\n  if cam then\n    for _, p in ipairs(plrs:GetPlayers()) do\n      if p ~= plr and p.Character then\n        local r = p.Character:FindFirstChild(\"HumanoidRootPart\")\n        local h = p.Character:FindFirstChildOfClass(\"Humanoid\")\n        if r and h and h.Health > 0 then\n          local ok1, top = pcall(function() return cam:WorldToViewportPoint(r.Position + Vector3.new(0, 2.4, 0)) end)\n          local ok2, bot = pcall(function() return cam:WorldToViewportPoint(r.Position - Vector3.new(0, 3.0, 0)) end)\n          if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n            n = n + 1\n            local it = slots[n]\n            if not it then it = makeSlot(); slots[n] = it end\n            it.holder.Visible = true\n            local bh = math.clamp(math.abs(bot.Y - top.Y), 24, 400)\n            local bw = math.clamp(bh * 0.42, 14, 220)\n            local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n            it.holder.Position = UDim2.new(0, cx - bw / 2, 0, cy - bh / 2)\n            it.holder.Size = UDim2.fromOffset(bw, bh)\n            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)\n            it.bar.Size = UDim2.new(1, 0, ratio, 0)\n            local dist = me and (r.Position - me.Position).Magnitude or 0\n            it.tag.Text = string.format(\"%s %d [%d]\", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(dist + 0.5))\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
-  "onDisable": "if _G.RB_C_misc_espplayers then pcall(function() _G.RB_C_misc_espplayers:Disconnect() end) _G.RB_C_misc_espplayers = nil end if _G.RB_ESP_PLAYERS then pcall(function() _G.RB_ESP_PLAYERS:Destroy() end) _G.RB_ESP_PLAYERS = nil end"
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal gui = _G.RB_ESP_PLAYERS\nif not gui or not gui.Parent then\n  gui = Instance.new(\"ScreenGui\"); gui.Name = \"RB_PlayerESP\"; gui.ResetOnSpawn = false\n  gui.Parent = (gethui and gethui()) or game:GetService(\"CoreGui\") or plr:WaitForChild(\"PlayerGui\")\n  _G.RB_ESP_PLAYERS = gui\nend\nlocal slots = {}\nlocal function makeSlot()\n  local holder = Instance.new(\"Frame\"); holder.BackgroundTransparency = 1; holder.Visible = false; holder.Parent = gui\n  local bx = Instance.new(\"Frame\"); bx.BackgroundTransparency = 1; bx.Size = UDim2.fromScale(1, 1)\n  bx.BorderSizePixel = 0; bx.Parent = holder\n  local st = Instance.new(\"UIStroke\"); st.Color = Color3.fromRGB(255, 70, 50); st.Thickness = 1.5\n  st.Transparency = 0.05; st.Parent = bx\n  local barBg = Instance.new(\"Frame\"); barBg.Size = UDim2.new(0, 3, 1, 0); barBg.Position = UDim2.new(0, -6, 0, 0)\n  barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20); barBg.BorderSizePixel = 0; barBg.Parent = holder\n  local bar = Instance.new(\"Frame\"); bar.Size = UDim2.new(1, 0, 1, 0); bar.AnchorPoint = Vector2.new(0, 1)\n  bar.Position = UDim2.new(0, 0, 1, 0); bar.BackgroundColor3 = Color3.fromRGB(80, 230, 90); bar.BorderSizePixel = 0; bar.Parent = barBg\n  local tag = Instance.new(\"TextLabel\"); tag.BackgroundTransparency = 1; tag.Size = UDim2.new(1, 100, 0, 16)\n  tag.Position = UDim2.new(0.5, -50, 0, -18); tag.TextColor3 = Color3.fromRGB(255, 120, 100)\n  tag.TextSize = 12; tag.Font = Enum.Font.Code; tag.TextStrokeTransparency = 0.4; tag.Parent = holder\n  return { holder = holder, bx = bx, tag = tag, bar = bar }\nend\n_G.RB_C_player_esp = game:GetService(\"RunService\").RenderStepped:Connect(function()\n  local plrs = game:GetService(\"Players\")\n  local cam = workspace.CurrentCamera\n  local me = hrp()\n  local n = 0\n  if cam then\n    for _, p in ipairs(plrs:GetPlayers()) do\n      if p ~= plr and p.Character then\n        local r = p.Character:FindFirstChild(\"HumanoidRootPart\")\n        local h = p.Character:FindFirstChildOfClass(\"Humanoid\")\n        if r and h and h.Health > 0 then\n          local ok1, top = pcall(function() return cam:WorldToViewportPoint(r.Position + Vector3.new(0, 2.4, 0)) end)\n          local ok2, bot = pcall(function() return cam:WorldToViewportPoint(r.Position - Vector3.new(0, 3.0, 0)) end)\n          if ok1 and ok2 and top.Z > 0 and bot.Z > 0 then\n            n = n + 1\n            local it = slots[n]\n            if not it then it = makeSlot(); slots[n] = it end\n            it.holder.Visible = true\n            local bh = math.clamp(math.abs(bot.Y - top.Y), 24, 400)\n            local bw = math.clamp(bh * 0.42, 14, 220)\n            local cx, cy = (top.X + bot.X) / 2, (top.Y + bot.Y) / 2\n            it.holder.Position = UDim2.new(0, cx - bw / 2, 0, cy - bh / 2)\n            it.holder.Size = UDim2.fromOffset(bw, bh)\n            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)\n            it.bar.Size = UDim2.new(1, 0, ratio, 0)\n            local dist = me and (r.Position - me.Position).Magnitude or 0\n            it.tag.Text = string.format(\"%s %d [%d]\", tostring(p.Name), math.floor(h.Health + 0.5), math.floor(dist + 0.5))\n          end\n        end\n      end\n    end\n  end\n  for i = n + 1, #slots do slots[i].holder.Visible = false end\nend)\n",
+  "onDisable": "if _G.RB_C_player_esp then pcall(function() _G.RB_C_player_esp:Disconnect() end) _G.RB_C_player_esp = nil end if _G.RB_ESP_PLAYERS then pcall(function() _G.RB_ESP_PLAYERS:Destroy() end) _G.RB_ESP_PLAYERS = nil end"
  },
  {
-  "id": "misc_copy_pos",
+  "id": "player_copy_pos",
   "type": "button",
-  "tab": "MISC",
+  "tab": "PLAYER",
   "label": "Copy position to clipboard",
-  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\n\nlocal r = hrp()\nif r then\n  local p = r.Position\n  local text = string.format(\"%.1f, %.1f, %.1f\", p.X, p.Y, p.Z)\n  if type(setclipboard) == \"function\" then pcall(setclipboard, text) else print(text) end\nend\n"
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal r = hrp()\nif r then\n  local p = r.Position\n  local text = string.format(\"%.1f, %.1f, %.1f\", p.X, p.Y, p.Z)\n  if type(setclipboard) == \"function\" then pcall(setclipboard, text) else print(text) end\nend\n"
+ },
+ {
+  "id": "sec_auto_feed",
+  "type": "section",
+  "tab": "BUILD",
+  "label": "Auto feed"
+ },
+ {
+  "id": "build_auto_feed",
+  "type": "toggle",
+  "tab": "BUILD",
+  "label": "Auto complete build sites",
+  "description": "Watches 'Add materials / Add log' prompts, collects what the text says it needs, teleports and feeds it",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal PN = require(game:GetService(\"ReplicatedStorage\").Shared.PlanetNodes)\nlocal Gather = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Gather\")\n\nlocal function findSite()\n  for _, d in ipairs(workspace:GetDescendants()) do\n    if d:IsA(\"ProximityPrompt\") and d.Enabled then\n      local at = string.lower(tostring(d.ActionText or \"\"))\n      if at:find(\"add materials\") or at:find(\"add log\") or at:find(\"feed\") then return d end\n    end\n  end\nend\nlocal function itemKind(item)\n  local s = string.lower(item or \"\")\n  if s:find(\"log\") or s:find(\"wood\") or s:find(\"stick\") or s:find(\"timber\") then return \"tree\" end\n  if s:find(\"stone\") or s:find(\"rock\") then return \"rock\" end\n  if s:find(\"ore\") or s:find(\"iron\") or s:find(\"copper\") or s:find(\"steel\") then return \"ore\" end\n  if s:find(\"fiber\") or s:find(\"cloth\") or s:find(\"reed\") then return \"fiber\" end\n  if s:find(\"crystal\") then return \"crystal\" end\nend\n_G.RB_T_build_feed = task.spawn(function()\n  while true do\n    local root = hrp()\n    local prompt = findSite()\n    if root and prompt then\n      local obj = tostring(prompt.ObjectText or \"\")\n      local needItem = string.match(obj, \"needs%s+%d+%s+(.+)\")\n      if needItem then needItem = string.gsub(needItem, \"%s+$\", \"\") end\n      local took = false\n      local drops = workspace:FindFirstChild(\"Drops\")\n      if drops and needItem then\n        for _, d in ipairs(drops:GetChildren()) do\n          if string.find(string.lower(tostring(d.Name)), string.lower(needItem), 1, true) then\n            local part = partOf(d)\n            if part then\n              root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))\n              task.wait(0.12)\n              pcall(function() Gather:FireServer(\"take\", part) end)\n              took = true\n              break\n            end\n          end\n        end\n      end\n      if not took and needItem then\n        local kind = itemKind(needItem)\n        if kind then\n          local best, bestd = nil, 1e9\n          for id, v in pairs(PN.live) do\n            if v.node and v.node.kind == kind then\n              local d = (v.node.cf.Position - root.Position).Magnitude\n              if d < bestd then bestd, best = d, v end\n            end\n          end\n          if best then\n            root.CFrame = CFrame.new(best.node.cf.Position + Vector3.new(0, 4, 0))\n            task.wait(0.15)\n            pcall(function() Gather:FireServer(\"hit\", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)\n          end\n        end\n      end\n      local pp = promptPos(prompt)\n      if pp then\n        root.CFrame = CFrame.new(pp + Vector3.new(0, 3, 0))\n        task.wait(0.15)\n        firePrompt(prompt)\n      end\n      task.wait(0.35)\n    else\n      task.wait(0.6)\n    end\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_build_feed then pcall(task.cancel, _G.RB_T_build_feed) _G.RB_T_build_feed = nil end"
+ },
+ {
+  "id": "build_prompts",
+  "type": "toggle",
+  "tab": "BUILD",
+  "label": "Auto fire nearby build prompts",
+  "description": "Fires Craft tools / Building plans / Smelt / Hammer prompts when close",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_build_prompts = task.spawn(function()\n  while true do\n    local r = hrp()\n    if r then\n      for _, d in ipairs(workspace:GetDescendants()) do\n        if d:IsA(\"ProximityPrompt\") and d.Enabled then\n          local at = string.lower(tostring(d.ActionText or \"\"))\n          if at:find(\"craft\") or at:find(\"building plans\") or at:find(\"smelt\") or at:find(\"hammer\") then\n            local pp = promptPos(d)\n            if pp and (pp - r.Position).Magnitude < 25 then\n              firePrompt(d)\n            end\n          end\n        end\n      end\n    end\n    task.wait(1.2 + math.random() * 0.5)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_build_prompts then pcall(task.cancel, _G.RB_T_build_prompts) _G.RB_T_build_prompts = nil end"
+ },
+ {
+  "id": "sec_spin",
+  "type": "section",
+  "tab": "TRAITS",
+  "label": "Spin"
+ },
+ {
+  "id": "traits_tier",
+  "type": "dropdown",
+  "tab": "TRAITS",
+  "label": "Auto-spin stop tier",
+  "description": "Stop auto spin at this tier or better",
+  "default": "Epic",
+  "options": [
+   "Epic",
+   "Legendary",
+   "Mythic"
+  ],
+  "onChange": "_G.RB_CFG_TIER = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "traits_auto_spin",
+  "type": "toggle",
+  "tab": "TRAITS",
+  "label": "Auto spin traits (game auto-spin)",
+  "description": "Uses SpinTraits auto mode until the selected tier",
+  "default": false,
+  "onEnable": "\nlocal ST = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"SpinTraits\")\nST:FireServer(\"auto\", true, _G.RB_CFG_TIER or \"Epic\")\n",
+  "onDisable": "\nlocal ST = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"SpinTraits\")\npcall(function() ST:FireServer(\"auto\", false) end)\n"
+ },
+ {
+  "id": "traits_spin_spam",
+  "type": "toggle",
+  "tab": "TRAITS",
+  "label": "Spin spam (single spin loop)",
+  "description": "Fires SpinTraits spin repeatedly",
+  "default": false,
+  "onEnable": "\nlocal ST = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"SpinTraits\")\n_G.RB_T_traits_spin = task.spawn(function()\n  while true do\n    pcall(function() ST:FireServer(\"spin\") end)\n    task.wait((tonumber(_G.RB_CFG_SPIN_DELAY) or 500) / 1000 + math.random() * 0.1)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_traits_spin then pcall(task.cancel, _G.RB_T_traits_spin) _G.RB_T_traits_spin = nil end"
+ },
+ {
+  "id": "traits_spin_delay",
+  "type": "slider",
+  "tab": "TRAITS",
+  "label": "Spin spam delay (ms)",
+  "min": 200,
+  "max": 2000,
+  "step": 100,
+  "default": 500,
+  "onChange": "_G.RB_CFG_SPIN_DELAY = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "sec_life_reroll",
+  "type": "section",
+  "tab": "TRAITS",
+  "label": "Life reroll"
+ },
+ {
+  "id": "traits_stat",
+  "type": "dropdown",
+  "tab": "TRAITS",
+  "label": "Reroll target stat",
+  "description": "Character attribute to look for",
+  "default": "Strength",
+  "options": [
+   "Strength",
+   "Gene",
+   "PowerGene",
+   "RigScale"
+  ],
+  "onChange": "_G.RB_CFG_STAT = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "traits_min",
+  "type": "slider",
+  "tab": "TRAITS",
+  "label": "Minimum stat value",
+  "description": "Respawn until the stat is at least this",
+  "min": 0,
+  "max": 2,
+  "step": 0.05,
+  "default": 1.05,
+  "onChange": "_G.RB_CFG_STATMIN = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "traits_reroll",
+  "type": "toggle",
+  "tab": "TRAITS",
+  "label": "Auto reroll life until good stat",
+  "description": "Respawns via Respawn remote until the chosen attribute reaches the minimum",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Respawn = game:GetService(\"ReplicatedStorage\"):WaitForChild(\"Remotes\"):WaitForChild(\"Respawn\")\n_G.RB_T_traits_reroll = task.spawn(function()\n  while true do\n    local c = plr.Character\n    if c then\n      local stat = _G.RB_CFG_STAT or \"Strength\"\n      local target = tonumber(_G.RB_CFG_STATMIN) or 1.05\n      local v = tonumber(c:GetAttribute(stat)) or -1\n      if v >= target then\n        if type(_G.RB.log) == \"function\" then _G.RB.log((\"reroll: %s = %.3f >= %.2f — keeping\"):format(stat, v, target)) end\n        break\n      end\n      pcall(function() Respawn:FireServer() end)\n      task.wait(3)\n    else\n      task.wait(1)\n    end\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_traits_reroll then pcall(task.cancel, _G.RB_T_traits_reroll) _G.RB_T_traits_reroll = nil end"
+ },
+ {
+  "id": "sec_equipment",
+  "type": "section",
+  "tab": "GEAR",
+  "label": "Equipment"
+ },
+ {
+  "id": "gear_pref",
+  "type": "dropdown",
+  "tab": "GEAR",
+  "label": "Preferred tool",
+  "description": "Equip tools matching this name",
+  "default": "Any",
+  "options": [
+   "Any",
+   "Axe",
+   "Pickaxe",
+   "Sword",
+   "Spear",
+   "Hammer"
+  ],
+  "onChange": "_G.RB_CFG_GEAR = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "gear_auto_equip",
+  "type": "toggle",
+  "tab": "GEAR",
+  "label": "Auto equip preferred tool",
+  "description": "Keeps the matching tool equipped",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\n_G.RB_T_gear_equip = task.spawn(function()\n  while true do\n    local c = char(); local h = hum()\n    if h and c then\n      local want = _G.RB_CFG_GEAR or \"Any\"\n      local cur = h:FindFirstChildOfClass(\"Tool\")\n      local okCur = cur and (want == \"Any\" or string.find(string.lower(cur.Name), string.lower(want), 1, true))\n      if not okCur then\n        local bp = plr:FindFirstChild(\"Backpack\")\n        local pick = nil\n        if bp then\n          for _, t in ipairs(bp:GetChildren()) do\n            if t:IsA(\"Tool\") and (want == \"Any\" or string.find(string.lower(t.Name), string.lower(want), 1, true)) then pick = t break end\n          end\n        end\n        if not pick and want ~= \"Any\" then\n          for _, t in ipairs(c:GetChildren()) do\n            if t:IsA(\"Tool\") and string.find(string.lower(t.Name), string.lower(want), 1, true) then pick = t break end\n          end\n        end\n        if pick then pcall(function() h:EquipTool(pick) end) end\n      end\n    end\n    task.wait(0.6)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_gear_equip then pcall(task.cancel, _G.RB_T_gear_equip) _G.RB_T_gear_equip = nil end"
+ },
+ {
+  "id": "gear_equip_now",
+  "type": "button",
+  "tab": "GEAR",
+  "label": "Equip preferred tool now",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal c = char(); local h = hum()\nif h and c then\n  local want = _G.RB_CFG_GEAR or \"Any\"\n  local bp = plr:FindFirstChild(\"Backpack\")\n  local pick = nil\n  if bp then\n    for _, t in ipairs(bp:GetChildren()) do\n      if t:IsA(\"Tool\") and (want == \"Any\" or string.find(string.lower(t.Name), string.lower(want), 1, true)) then pick = t break end\n    end\n  end\n  if pick then pcall(function() h:EquipTool(pick) end) end\nend\n"
+ },
+ {
+  "id": "sec_buildings",
+  "type": "section",
+  "tab": "TELEPORT",
+  "label": "Buildings"
+ },
+ {
+  "id": "tp_job",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Job Board",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"jobboard\", \"Buildings\")\n"
+ },
+ {
+  "id": "tp_craft",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Crafting Table",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"craftingtable\", \"Buildings\")\n"
+ },
+ {
+  "id": "tp_btable",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Building Table",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"buildingtable\", \"Buildings\")\n"
+ },
+ {
+  "id": "tp_forge",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Forge",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"forge\", \"Buildings\")\n"
+ },
+ {
+  "id": "tp_blacksmith",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Blacksmith",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"blacksmith\", \"Buildings\")\n"
+ },
+ {
+  "id": "tp_campfire",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Campfire",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"campfire\", \"Buildings\")\n"
+ },
+ {
+  "id": "tp_shipyard",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Shipyard",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"shipyard\", \"Buildings\")\n"
+ },
+ {
+  "id": "tp_townhall",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Town Hall",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\ntpBuilding(\"townhall\", \"TownHalls\")\n"
+ },
+ {
+  "id": "sec_coordinates",
+  "type": "section",
+  "tab": "TELEPORT",
+  "label": "Coordinates"
+ },
+ {
+  "id": "tp_job_coord",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Job Board coords",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\nteleportToPos(Vector3.new(-14968, 27504, -15646))\n"
+ },
+ {
+  "id": "tp_craft_coord",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: Crafting Table coords",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function teleportToPos(pos)\n  local c = plr.Character\n  local r = c and c:FindFirstChild(\"HumanoidRootPart\")\n  if r and pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0)) end\nend\nlocal function findBuilding(prefix, folderName)\n  local folder = workspace:FindFirstChild(folderName or \"Buildings\") or workspace\n  for _, m in ipairs(folder:GetDescendants()) do\n    if m:IsA(\"Model\") and string.find(string.lower(m.Name), prefix, 1, true) then\n      local part = m.PrimaryPart or m:FindFirstChildWhichIsA(\"BasePart\", true)\n      if part then return part end\n    end\n  end\nend\nlocal function tpBuilding(prefix, folderName)\n  local part = findBuilding(prefix, folderName)\n  if part then teleportToPos(part.Position) end\nend\nteleportToPos(Vector3.new(-14033, 26476, -15254))\n"
+ },
+ {
+  "id": "tp_drop_any",
+  "type": "button",
+  "tab": "TELEPORT",
+  "label": "Teleport: nearest drop (any)",
+  "onClick": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal function char() return plr.Character end\nlocal function hrp() local c = char(); return c and c:FindFirstChild(\"HumanoidRootPart\") end\nlocal function hum() local c = char(); return c and c:FindFirstChildOfClass(\"Humanoid\") end\nlocal function partOf(d)\n  if d:IsA(\"BasePart\") then return d end\n  if d:IsA(\"Model\") then return d.PrimaryPart or d:FindFirstChildWhichIsA(\"BasePart\") end\nend\nlocal function promptPos(p)\n  local par = p.Parent\n  if not par then return nil end\n  if par:IsA(\"BasePart\") then return par.Position end\n  local bf = par:FindFirstChildWhichIsA(\"BasePart\")\n  return bf and bf.Position\nend\nlocal function firePrompt(p)\n  if type(fireproximityprompt) == \"function\" then pcall(fireproximityprompt, p) return end\n  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)\n  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.4))\n  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)\nend\n\nlocal h = hrp(); local drops = workspace:FindFirstChild(\"Drops\")\nif h and drops then\n  local best, bestd = nil, 1e9\n  for _, d in ipairs(drops:GetChildren()) do\n    local part = partOf(d)\n    if part then\n      local dist = (part.Position - h.Position).Magnitude\n      if dist < bestd then bestd, best = dist, part end\n    end\n  end\n  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end\nend\n"
  }
 ]

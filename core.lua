@@ -419,7 +419,7 @@ load_ui = function()
   local src
   if _G.RB_UI_SOURCE then src = _G.RB_UI_SOURCE
   else
-    local base = CONFIG.ui_url or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/ui.lua"
+    local base = CONFIG.ui_url or "https://raw.githubusercontent.com/rufusm0001-stack/rb-astra-loader/main/view.lua"
     local ok, res = pcall(function() return game:HttpGet(base, true) end)
     if ok then src = res end
   end
