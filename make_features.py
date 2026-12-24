@@ -1016,7 +1016,7 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
     for _, c in ipairs(d.cost) do
       local cm = tostring(c[1])
       if cm == "CrystalShard" then needPick = math.max(needPick, 2)
-      elseif cm == "SteelOre" then needPick = math.max(needPick, 3) end
+      elseif cm == "SteelOre" or cm == "SteelIngot" then needPick = math.max(needPick, 3) end
       if defs[cm] and type(defs[cm].cost) == "table" then scanCosts(cm, depth + 1) end
     end
   end
@@ -1042,7 +1042,7 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
     if toolHave then
       lines[#lines + 1] = '<font color="#7DFF9B">●</font> <font color="#F2F2F5">' .. toolName .. ' (have)</font>'
     else
-      lines[#lines + 1] = '<font color="#FF8A8A">○</font> <font color="#FFB3B3">' .. toolName .. ' (need for mining)</font>'
+      lines[#lines + 1] = '<font color="#FF8A8A">○</font> <font color="#FFB3B3">' .. toolName .. ' (need for Crystal Shard / Starmetal)</font>'
     end
   end
   lines[#lines + 1] = ""
@@ -2700,6 +2700,12 @@ end
 local function equipPickaxe()
   return equipToolKind("pickaxe")
 end
+local function hasSteelNodes()
+  for _, v in pairs(PN.live) do
+    if type(v) == "table" and v.node and v.node.kind == "ore" and tostring(v.node.variant) == "steel" then return true end
+  end
+  return false
+end
 local function nearestNode(kind, wantVariant)
   local r = root()
   _G.RB_BAD_NODES = _G.RB_BAD_NODES or {}
@@ -2744,6 +2750,13 @@ local function gatherRaw(name)
     if not lv or lv < 2 then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: need Iron Pickaxe for CrystalShard - crafting it first") end
       ensureItem("IronPickaxe", 1)
+    end
+  end
+  if wantVariant == "steel" then
+    local _, lv = bestPickaxe()
+    if not lv or lv < 3 then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: need Crystal Pickaxe for Starmetal Ore - crafting it first") end
+      ensureItem("CrystalPickaxe", 1)
     end
   end
   for nodeTry = 1, 3 do
@@ -2950,6 +2963,54 @@ local function waitPromptEnabled(pr, holdKey, tries)
   end
   return pr ~= nil and pr.Enabled == true
 end
+local function carryingLog()
+  local c = plr.Character
+  if not c then return false end
+  return tostring(c:GetAttribute("CarryTop") or "") == "Log" or tostring(c:GetAttribute("Held") or "") == "Log" or (tonumber(c:GetAttribute("Carrying")) or 0) > 0
+end
+local function lightForge(fo)
+  local feedP
+  for _, d in ipairs(fo.model:GetDescendants()) do
+    if d:IsA("ProximityPrompt") and string.lower(tostring(d.ActionText or "")):find("add log") then feedP = d break end
+  end
+  if not feedP then
+    if type(_G.RB.log) == "function" then _G.RB.log("gear: no feed prompt on " .. fo.model.Name) end
+    return false
+  end
+  if not carryingLog() then
+    local drops = workspace:FindFirstChild("Drops")
+    local best, bestd = nil, 1e9
+    local r0 = root()
+    if drops and r0 then
+      for _, d in ipairs(drops:GetChildren()) do
+        if string.lower(tostring(d.Name)) == "log" then
+          local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
+          if part then
+            local dd = (part.Position - r0.Position).Magnitude
+            if dd < bestd then bestd, best = dd, part end
+          end
+        end
+      end
+    end
+    if best then
+      travelToPos(best.Position + Vector3.new(0, 3, 0))
+      pcall(function() Gather:FireServer("take", best) end)
+      task.wait(0.45)
+    end
+  end
+  if not carryingLog() then
+    if type(_G.RB.log) == "function" then _G.RB.log("gear: need a Log to light " .. fo.model.Name .. " (no Log drop nearby)") end
+    return false
+  end
+  standAtPrompt(feedP, 2.5)
+  task.wait(0.2)
+  for _ = 1, 8 do if feedP.Enabled then break end task.wait(0.15) end
+  if not feedP.Enabled then task.wait(0.35) end
+  firePromptRaw(feedP)
+  if type(_G.RB.log) == "function" then _G.RB.log("gear: fed Log to " .. fo.model.Name) end
+  task.wait(0.8)
+  return fo.model:GetAttribute("Lit") == true
+end
 local function smeltIngot(oreKey, ingotKey)
   local hotKey = HOT_FOR[oreKey] or (ingotKey == "IronIngot" and "HotIronOre") or (ingotKey == "CopperIngot" and "HotCopperOre") or "HotSteel"
   local before = invCount(ingotKey) or 0
@@ -2964,57 +3025,66 @@ local function smeltIngot(oreKey, ingotKey)
     local ab = fo.model:GetAttribute("AnvilBy")
     if ab ~= nil and ab ~= plr.UserId then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: anvil busy at " .. fo.model.Name .. " - next forge") end
-    elseif fo.lit == false and fo.smelt then
-      if type(_G.RB.log) == "function" then _G.RB.log("gear: forge " .. fo.model.Name .. " is not lit - trying next") end
     else
-      -- if we already have hot ore in bag, skip smelting and hammer it directly
-      if (invCount(hotKey) or 0) <= 0 and fo.smelt then
-        pcall(function() Gather:FireServer("hold", oreKey) end)
-        task.wait(0.2)
-        standAtPrompt(fo.smelt, 2.5)
-        task.wait(0.15)
-        for smT = 1, 2 do
-          if (invCount(hotKey) or 0) > 0 or gotMore() then break end
-          local en = waitPromptEnabled(fo.smelt, oreKey, 8)
-          if en then
-            firePromptRaw(fo.smelt)
-            if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. fo.model.Name .. ") try " .. tostring(smT)) end
-          else
-            if type(_G.RB.log) == "function" then _G.RB.log("gear: Smelt prompt disabled (held=" .. tostring(plr.Character and plr.Character:GetAttribute("Held")) .. ") at " .. fo.model.Name) end
-            pcall(function() Gather:FireServer("hold", oreKey) end)
-          end
-          local w0 = os.clock()
-          while os.clock() - w0 < 3.2 and (invCount(hotKey) or 0) <= 0 and not gotMore() do task.wait(0.2) end
+      local lit = fo.model:GetAttribute("Lit") == true
+      if not lit and fo.smelt then
+        if lightForge(fo) then
+          lit = true
+          fo.lit = true
+          fo.d = 0 -- prefer this forge now
+        elseif type(_G.RB.log) == "function" then
+          _G.RB.log("gear: forge " .. fo.model.Name .. " is not lit - trying next")
         end
       end
-      if gotMore() then return true end
-      if (invCount(hotKey) or 0) > 0 then
-        if type(_G.RB.log) == "function" then _G.RB.log("gear: hammering " .. tostring(hotKey)) end
-        pcall(function() Gather:FireServer("hold", hotKey) end)
-        task.wait(0.2)
-        if fo.hammer then
-          standAtPrompt(fo.hammer, 2.5)
+      if lit then
+        if (invCount(hotKey) or 0) <= 0 and fo.smelt then
+          pcall(function() Gather:FireServer("hold", oreKey) end)
+          task.wait(0.2)
+          standAtPrompt(fo.smelt, 2.5)
           task.wait(0.15)
-          local hen = waitPromptEnabled(fo.hammer, hotKey, 8)
-          if not hen and type(_G.RB.log) == "function" then _G.RB.log("gear: Hammer prompt disabled at " .. fo.model.Name) end
-          local hitsNeeded = 4
-          pcall(function()
-            local BP = require(RS.Shared:WaitForChild("BuildPlans"))
-            if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
-          end)
-          for k = 1, hitsNeeded + 8 do
-            if fo.hammer.Enabled == false then pcall(function() Gather:FireServer("hold", hotKey) end) task.wait(0.15) end
-            firePromptRaw(fo.hammer)
-            task.wait(0.42)
-            if gotMore() then
-              if type(_G.RB.log) == "function" then _G.RB.log("gear: hammered " .. tostring(hotKey) .. " -> " .. tostring(ingotKey)) end
-              return true
+          for smT = 1, 2 do
+            if (invCount(hotKey) or 0) > 0 or gotMore() then break end
+            local en = waitPromptEnabled(fo.smelt, oreKey, 8)
+            if en then
+              firePromptRaw(fo.smelt)
+              if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. fo.model.Name .. ") try " .. tostring(smT)) end
+            else
+              if type(_G.RB.log) == "function" then _G.RB.log("gear: Smelt prompt disabled (held=" .. tostring(plr.Character and plr.Character:GetAttribute("Held")) .. ") at " .. fo.model.Name) end
+              pcall(function() Gather:FireServer("hold", oreKey) end)
             end
+            local w0 = os.clock()
+            while os.clock() - w0 < 3.2 and (invCount(hotKey) or 0) <= 0 and not gotMore() do task.wait(0.2) end
           end
-          if type(_G.RB.log) == "function" then _G.RB.log("gear: hammering " .. tostring(hotKey) .. " gave no ingot (anvil busy?)") end
         end
+        if gotMore() then return true end
+        if (invCount(hotKey) or 0) > 0 then
+          if type(_G.RB.log) == "function" then _G.RB.log("gear: hammering " .. tostring(hotKey)) end
+          pcall(function() Gather:FireServer("hold", hotKey) end)
+          task.wait(0.2)
+          if fo.hammer then
+            standAtPrompt(fo.hammer, 2.5)
+            task.wait(0.15)
+            local hen = waitPromptEnabled(fo.hammer, hotKey, 8)
+            if not hen and type(_G.RB.log) == "function" then _G.RB.log("gear: Hammer prompt disabled at " .. fo.model.Name) end
+            local hitsNeeded = 4
+            pcall(function()
+              local BP = require(RS.Shared:WaitForChild("BuildPlans"))
+              if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
+            end)
+            for k = 1, hitsNeeded + 8 do
+              if fo.hammer.Enabled == false then pcall(function() Gather:FireServer("hold", hotKey) end) task.wait(0.15) end
+              firePromptRaw(fo.hammer)
+              task.wait(0.42)
+              if gotMore() then
+                if type(_G.RB.log) == "function" then _G.RB.log("gear: hammered " .. tostring(hotKey) .. " -> " .. tostring(ingotKey)) end
+                return true
+              end
+            end
+            if type(_G.RB.log) == "function" then _G.RB.log("gear: hammering " .. tostring(hotKey) .. " gave no ingot (anvil busy?)") end
+          end
+        end
+        if gotMore() then return true end
       end
-      if gotMore() then return true end
     end
   end
   return gotMore()
@@ -3064,6 +3134,10 @@ ensureItem = function(key, depth, wantQty)
   end
   if INGOT_ORE[key] then
     local ore = INGOT_ORE[key]
+    if ore == "SteelOre" and (invCount("SteelOre") or 0) <= 0 and (invCount("SteelIngot") or 0) < wantQty and not hasSteelNodes() then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: no Starmetal Ore on this planet - fly to another planet (SteelIngot needs it)") end
+      return false
+    end
     if not bestPickaxe() then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: crafting Stone Pickaxe first for faster ore mining") end
       ensureItem("StonePickaxe", depth + 1)
