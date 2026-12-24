@@ -624,26 +624,21 @@ end)
 
 # ------------------------------------------------------------------ TRAITS
 sect("TRAITS", "Life reroll")
-add(id="traits_stat", type="dropdown", tab="TRAITS", label="Reroll target stat (legacy)",
-    description="Single stat shortcut (kept for old configs)", default="Strength",
-    options=["Strength", "Gene", "PowerGene", "RigScale"],
-    onChange=r"_G.RB_CFG_STAT = _G.RB_LAST_VALUE")
+add(id="traits_slot1", type="dropdown", tab="TRAITS", label="Trait goal 1  (Ignore = grey / no care)",
+    description="Need at least one trait of this tier", default="Legendary",
+    options=["Ignore", "Rare", "Epic", "Legendary", "Mythic"],
+    onChange=r"_G.RB_CFG_SLOT1 = _G.RB_LAST_VALUE")
+add(id="traits_slot2", type="dropdown", tab="TRAITS", label="Trait goal 2  (Ignore = grey / no care)",
+    description="Second required trait tier", default="Ignore",
+    options=["Ignore", "Rare", "Epic", "Legendary", "Mythic"],
+    onChange=r"_G.RB_CFG_SLOT2 = _G.RB_LAST_VALUE")
+add(id="traits_slot3", type="dropdown", tab="TRAITS", label="Trait goal 3  (Ignore = grey / no care)",
+    description="Third required trait tier", default="Ignore",
+    options=["Ignore", "Rare", "Epic", "Legendary", "Mythic"],
+    onChange=r"_G.RB_CFG_SLOT3 = _G.RB_LAST_VALUE")
 
-add(id="traits_min_str", type="slider", tab="TRAITS", label="Min Strength", description="0 = ignore", min=0, max=2, step=0.05, default=0,
-    onChange=r"_G.RB_CFG_MIN_STRENGTH = _G.RB_LAST_VALUE")
-add(id="traits_min_gene", type="slider", tab="TRAITS", label="Min Gene", description="0 = ignore", min=0, max=100, step=1, default=0,
-    onChange=r"_G.RB_CFG_MIN_GENE = _G.RB_LAST_VALUE")
-add(id="traits_min_power", type="slider", tab="TRAITS", label="Min PowerGene", description="0 = ignore", min=0, max=2, step=0.05, default=0,
-    onChange=r"_G.RB_CFG_MIN_POWER = _G.RB_LAST_VALUE")
-add(id="traits_min_rig", type="slider", tab="TRAITS", label="Min RigScale (height)", description="0 = ignore", min=0, max=2, step=0.01, default=0,
-    onChange=r"_G.RB_CFG_MIN_RIG = _G.RB_LAST_VALUE")
-add(id="traits_min_tier", type="dropdown", tab="TRAITS", label="Min spin trait tier",
-    description="Require a spin trait at least this tier (Any = ignore)", default="Any",
-    options=["Any", "Rare", "Epic", "Legendary", "Mythic"],
-    onChange=r"_G.RB_CFG_MIN_TIER = _G.RB_LAST_VALUE")
-
-add(id="traits_reroll", type="toggle", tab="TRAITS", label="Auto reroll life until filters pass",
-    description="Checks Strength / Gene / PowerGene / RigScale minimums and spin trait tier; else Respawn -> ENTER -> repeat", default=False,
+add(id="traits_reroll", type="toggle", tab="TRAITS", label="Auto reroll life until trait goals pass",
+    description="Checks the 3 trait goals against the spin traits of the life; else Respawn -> ENTER -> repeat", default=False,
     onEnable=r"""
 local plr = game:GetService("Players").LocalPlayer
 local Remotes = game:GetService("ReplicatedStorage"):WaitForChild("Remotes")
@@ -685,38 +680,44 @@ local function clickBtn(name)
   end
   return false
 end
-local function pass(c)
-  local checks = {
-    { "Strength", tonumber(_G.RB_CFG_MIN_STRENGTH) or 0 },
-    { "Gene", tonumber(_G.RB_CFG_MIN_GENE) or 0 },
-    { "PowerGene", tonumber(_G.RB_CFG_MIN_POWER) or 0 },
-    { "RigScale", tonumber(_G.RB_CFG_MIN_RIG) or 0 },
-  }
-  local reasons = {}
-  for _, ck in ipairs(checks) do
-    if ck[2] > 0 then
-      local v = tonumber(c:GetAttribute(ck[1])) or -1
-      if v < ck[2] then reasons[#reasons + 1] = string.format("%s %.3f<%.3f", ck[1], v, ck[2]) end
-    end
+local function spinTiers(c)
+  local raw = tostring(c:GetAttribute("SpinTraits") or "")
+  local tiers = {}
+  for w in string.gmatch(raw, "[^,%s;]+") do
+    local id = string.gsub(w, "%+$", "")
+    tiers[#tiers + 1] = traitTier[id] or "Common"
   end
-  local wantTier = _G.RB_CFG_MIN_TIER or "Any"
-  if wantTier ~= "Any" then
-    local cur = tostring(c:GetAttribute("SpinTraits") or "")
-    local tier = traitTier[cur] or "None"
-    if (TIER_ORDER[tier] or 0) < (TIER_ORDER[wantTier] or 99) then
-      reasons[#reasons + 1] = string.format("trait %s(%s)<%s", cur, tier, wantTier)
-    end
+  return tiers
+end
+local function goalPass(c)
+  local reqs = {}
+  for _, key in ipairs({ "_G.RB_CFG_SLOT1", "_G.RB_CFG_SLOT2", "_G.RB_CFG_SLOT3" }) do
+    local v = _G[key]
+    if v and v ~= "Ignore" and v ~= "Any" then reqs[#reqs + 1] = v end
   end
-  return (#reasons == 0), table.concat(reasons, ", ")
+  if #reqs == 0 then return true, "no goals (keeping)" end
+  table.sort(reqs, function(a, b) return (TIER_ORDER[a] or 0) > (TIER_ORDER[b] or 0) end)
+  local avail = spinTiers(c)
+  for _, req in ipairs(reqs) do
+    local found = nil
+    for i, v in ipairs(avail) do
+      if (TIER_ORDER[v] or 0) >= (TIER_ORDER[req] or 0) then found = i break end
+    end
+    if not found then
+      return false, "need " .. table.concat(reqs, "+") .. ", have [" .. table.concat(avail, ",") .. "]"
+    end
+    table.remove(avail, found)
+  end
+  return true, "goals passed"
 end
 _G.RB_T_traits_reroll = task.spawn(function()
   while true do
     local c = plr.Character
     local inMenu = plr:GetAttribute("InMenu")
     if c and not inMenu then
-      local ok, why = pass(c)
+      local ok, why = goalPass(c)
       if ok then
-        if type(_G.RB.log) == "function" then _G.RB.log("reroll: filters passed - keeping") end
+        if type(_G.RB.log) == "function" then _G.RB.log("reroll: " .. why .. " - keeping") end
         break
       end
       if type(_G.RB.log) == "function" then _G.RB.log("reroll: " .. why .. " - back to menu") end
@@ -774,61 +775,218 @@ add(id="traits_spin_delay", type="slider", tab="TRAITS", label="Spin spam delay 
     onChange=r"_G.RB_CFG_SPIN_DELAY = _G.RB_LAST_VALUE")
 
 # ------------------------------------------------------------------ GEAR
-sect("GEAR", "Equipment")
-add(id="gear_pref", type="dropdown", tab="GEAR", label="Preferred tool",
-    description="Equip tools matching this name", default="Any",
-    options=["Any", "Axe", "Pickaxe", "Sword", "Spear", "Hammer"],
-    onChange=r"_G.RB_CFG_GEAR = _G.RB_LAST_VALUE")
-
-add(id="gear_tier", type="dropdown", tab="GEAR", label="Gear tier",
-    description="Loadout tier for auto equip / wear", default="Tier 1",
-    options=["Tier 1", "Tier 2", "Tier 3"],
+sect("GEAR", "Tier loadout")
+GEAR_TIER_OPTIONS = [
+    "Tier 1 (Stone Axe, Pickaxe, Spear, Wooden Armour)",
+    "Tier 2 (Copper/Iron Axe, Pickaxe, Sword, Spear, Armour)",
+    "Tier 3 (Crystal/Starmetal Axe, Pickaxe, Sword, Blade, Armour)",
+]
+add(id="gear_tier", type="dropdown", tab="GEAR", label="Gear tier (items in brackets)",
+    description="Pick the loadout tier to equip / farm",
+    default=GEAR_TIER_OPTIONS[0], options=GEAR_TIER_OPTIONS,
     onChange=r"_G.RB_CFG_GEAR_TIER = _G.RB_LAST_VALUE")
 
-GEAR_LISTS = r"""
-local TIER_NAMES = {
-  ["Tier 1"] = { "stone", "wooden", "leather", "bone", "spear", "axe", "pickaxe" },
-  ["Tier 2"] = { "copper", "iron", "chainmail" },
-  ["Tier 3"] = { "crystal", "steel", "starmetal", "riftblade" },
+add(id="gear_help", type="button", tab="GEAR", label="Tier item help (logs full list)",
+    onClick=r"""
+local lines = {
+  "Tier 1: Stone Axe, Stone Pickaxe, Throwing Spear, Wooden Helmet, Wooden Chestplate (Stick/Stone/Rope)",
+  "Tier 2: Copper/Iron Axe + Pickaxe, Iron Spear/Sword, Copper/Iron Helmet + Chestplate, Iron Chainmail (Ingots + Rope)",
+  "Tier 3: Crystal Axe/Pickaxe, Starmetal Axe/Pickaxe/Sword/Riftblade, Starmetal Helmet/Chestplate (IronIngot/SteelIngot + CrystalShard + PowerCell)",
+  "Stations: Tools -> Crafting Table, Weapons/Armour -> Blacksmith (stage 3 needs Lv 2 bench), ingots -> Forge Smelt + Anvil Hammer",
 }
-local function tierMatch(name)
-  local list = TIER_NAMES[_G.RB_CFG_GEAR_TIER or "Tier 1"] or {}
-  local n = string.lower(tostring(name or ""))
-  for _, k in ipairs(list) do if string.find(n, k, 1, true) then return true end end
-  return false
+for _, ln in ipairs(lines) do
+  if type(_G.RB.log) == "function" then _G.RB.log(ln) end
+  pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Gear tiers", Text = ln, Duration = 6 })
+  end)
 end
-local function findTool(want, armorOnly)
-  local c = char()
-  local h = hum()
-  if not c or not h then return nil end
-  local containers = { c, plr:FindFirstChild("Backpack") }
-  for _, cont in ipairs(containers) do
+""")
+
+GEAR_TIERS_CODE = r"""
+local plr = game:GetService("Players").LocalPlayer
+local RS = game:GetService("ReplicatedStorage")
+local Items = require(RS.Shared:WaitForChild("Items"))
+local defs = Items.def or Items
+local Gather = RS:WaitForChild("Remotes"):WaitForChild("Gather")
+local PN = require(RS.Shared:WaitForChild("PlanetNodes"))
+local TIERS = {
+  ["Tier 1"] = { "StoneAxe", "StonePickaxe", "WoodenHelmet", "WoodenChestplate" },
+  ["Tier 2"] = { "CopperAxe", "CopperPickaxe", "IronAxe", "IronPickaxe", "IronSpear", "IronSword", "CopperHelmet", "CopperChestplate", "IronChainmail", "IronHelmet", "IronChestplate" },
+  ["Tier 3"] = { "CrystalAxe", "CrystalPickaxe", "SteelAxe", "SteelPickaxe", "SteelSword", "SteelBlade", "SteelHelmet", "SteelChestplate" },
+}
+local function tierKey()
+  local s = tostring(_G.RB_CFG_GEAR_TIER or "Tier 1")
+  for k in pairs(TIERS) do if string.sub(s, 1, #k) == k then return k end end
+  return "Tier 1"
+end
+local function root() local c = plr.Character; return c and c:FindFirstChild("HumanoidRootPart") end
+local function hum() local c = plr.Character; return c and c:FindFirstChildOfClass("Humanoid") end
+local function norm(s) return string.lower(string.gsub(tostring(s or ""), "%s+", "")) end
+local function nameFor(key) local d = defs[key]; return norm(d and d.name or key) end
+local function hasItem(key)
+  local nm = nameFor(key)
+  local c = plr.Character
+  local bp = plr:FindFirstChild("Backpack")
+  for _, cont in ipairs({ c, bp }) do
     if cont then
       for _, t in ipairs(cont:GetChildren()) do
-        if t:IsA("Tool") then
-          local n = string.lower(t.Name)
-          local isArmor = string.find(n, "helmet", 1, true) or string.find(n, "chestplate", 1, true) or string.find(n, "chainmail", 1, true) or string.find(n, "vest", 1, true) or string.find(n, "shade", 1, true)
-          if (armorOnly and isArmor) or (not armorOnly and not isArmor and tierMatch(n) and (want == "Any" or string.find(n, string.lower(want), 1, true))) then
-            return t
-          end
+        if t:IsA("Tool") and string.find(norm(t.Name), nm, 1, true) then return true end
+      end
+    end
+  end
+  return false
+end
+local function tierNames(t)
+  local names = {}
+  for _, k in ipairs(TIERS[t] or {}) do names[#names + 1] = nameFor(k) end
+  return names
+end
+local function isTierTool(name)
+  local n = norm(name)
+  for _, nm in ipairs(tierNames(tierKey())) do
+    if string.find(n, nm, 1, true) or string.find(nm, n, 1, true) then return true end
+  end
+  return false
+end
+local function tpTo(prefix)
+  local folder = workspace:FindFirstChild("Buildings") or workspace
+  for _, m in ipairs(folder:GetDescendants()) do
+    if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
+      local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+      local r = root()
+      if part and r then r.CFrame = CFrame.new(part.Position + Vector3.new(0, 5, 0)); task.wait(0.35); return m end
+    end
+  end
+end
+local function firePromptMatch(pat)
+  for _, d in ipairs(workspace:GetDescendants()) do
+    if d:IsA("ProximityPrompt") and d.Enabled and string.find(string.lower(tostring(d.ActionText or "")), pat, 1, true) then
+      local par = d.Parent
+      local pp = par and (par:IsA("BasePart") and par.Position or (par.FindFirstChildWhichIsA and par:FindFirstChildWhichIsA(par, "BasePart") and par:FindFirstChildWhichIsA(par, "BasePart").Position))
+      local r = root()
+      if pp and r then r.CFrame = CFrame.new(pp + Vector3.new(0, 4, 0)); task.wait(0.2) end
+      if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, d) else
+        pcall(function() if d.InputHoldBegin then d:InputHoldBegin() end end)
+        task.wait(math.clamp(tonumber(d.HoldDuration) or 0.05, 0.02, 0.4))
+        pcall(function() if d.InputHoldEnd then d:InputHoldEnd() end end)
+      end
+      return true
+    end
+  end
+  return false
+end
+local RAW_KIND = { Log = "tree", Stick = "tree", Stone = "rock", BigStone = "rock", Fiber = "fiber", IronOre = "ore", CopperOre = "ore", SteelOre = "ore", CrystalShard = "crystal" }
+local function gatherRaw(name)
+  local drops = workspace:FindFirstChild("Drops")
+  if drops then
+    for _, d in ipairs(drops:GetChildren()) do
+      if string.find(string.lower(tostring(d.Name)), string.lower(name), 1, true) then
+        local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
+        local r = root()
+        if part and r then
+          r.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))
+          task.wait(0.15)
+          pcall(function() Gather:FireServer("take", part) end)
+          task.wait(0.25)
+          return true
         end
       end
     end
   end
+  local kind = RAW_KIND[name]
+  if kind then
+    local r = root()
+    local best, bestd = nil, 1e9
+    for id, v in pairs(PN.live) do
+      if v.node and v.node.kind == kind then
+        local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
+        if d < bestd then bestd, best = d, v end
+      end
+    end
+    if best and r then
+      r.CFrame = CFrame.new(best.node.cf.Position + Vector3.new(0, 4, 0))
+      task.wait(0.2)
+      if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
+        pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
+      else
+        firePromptMatch("pick")
+        firePromptMatch("harvest")
+      end
+      task.wait(0.4)
+      return true
+    end
+  end
+  return false
+end
+local INGOT_ORE = { CopperIngot = "CopperOre", IronIngot = "IronOre", SteelIngot = "SteelOre" }
+local ensureItem
+ensureItem = function(key, depth)
+  depth = depth or 0
+  if depth > 4 or not key then return false end
+  local def = defs[key] or {}
+  if hasItem(key) then return true end
+  if INGOT_ORE[key] then
+    for _ = 1, 3 do gatherRaw(INGOT_ORE[key]) task.wait(0.1) end
+    tpTo("forge")
+    firePromptMatch("smelt")
+    task.wait(0.7)
+    firePromptMatch("hammer")
+    task.wait(0.5)
+    return hasItem(key)
+  end
+  if def.cost then
+    for _, c in ipairs(def.cost) do
+      local mat, qty = c[1], c[2] or 1
+      for _ = 1, math.min(qty, 6) do
+        if INGOT_ORE[mat] then ensureItem(mat, depth + 1)
+        elseif defs[mat] and defs[mat].cost then ensureItem(mat, depth + 1)
+        else gatherRaw(mat) end
+        task.wait(0.12)
+      end
+    end
+    local station = (def.at == "Smith") and "blacksmith" or "craftingtable"
+    if def.tab == "Tools" or def.at == nil then station = "craftingtable" end
+    local model = tpTo(station)
+    local needLv = def.smith or def.stage
+    if needLv then
+      local lv = 0
+      local folder = workspace:FindFirstChild("Buildings")
+      if folder then
+        for _, m in ipairs(folder:GetChildren()) do
+          if string.find(string.lower(m.Name), station, 1, true) then lv = tonumber(m:GetAttribute("Level")) or lv end
+        end
+      end
+      if lv < needLv then
+        if type(_G.RB.log) == "function" then _G.RB.log(("%s needs Lv %d %s (have Lv %d) - upgrade the bench first"):format(key, needLv, station, lv)) end
+      end
+    end
+    pcall(function() Gather:FireServer("craft", key) end)
+    task.wait(0.8)
+    return hasItem(key)
+  end
+  gatherRaw(key)
+  return hasItem(key)
 end
 """
 
-add(id="gear_auto_equip", type="toggle", tab="GEAR", label="Auto equip tier weapon",
-    description="Keeps the best tier tool/weapon equipped", default=False,
-    onEnable=COMMON + GEAR_LISTS + r"""
+add(id="gear_auto_equip", type="toggle", tab="GEAR", label="Auto equip tier weapon/tool",
+    description="Keeps a tool from the selected tier equipped", default=False,
+    onEnable=GEAR_TIERS_CODE + r"""
 _G.RB_T_gear_equip = task.spawn(function()
   while true do
-    local c = char(); local h = hum()
+    local c = plr.Character; local h = hum()
     if h and c then
-      local want = _G.RB_CFG_GEAR or "Any"
       local cur = h:FindFirstChildOfClass("Tool")
-      local pick = findTool(want, false)
-      if pick and (not cur or cur ~= pick) then pcall(function() h:EquipTool(pick) end) end
+      if not (cur and isTierTool(cur.Name)) then
+        local bp = plr:FindFirstChild("Backpack")
+        local pick = nil
+        if bp then
+          for _, t in ipairs(bp:GetChildren()) do
+            if t:IsA("Tool") and isTierTool(t.Name) then pick = t break end
+          end
+        end
+        if pick then pcall(function() h:EquipTool(pick) end) end
+      end
     end
     task.wait(0.8)
   end
@@ -837,26 +995,18 @@ end)
     onDisable=r"if _G.RB_T_gear_equip then pcall(task.cancel, _G.RB_T_gear_equip) _G.RB_T_gear_equip = nil end")
 
 add(id="gear_auto_armor", type="toggle", tab="GEAR", label="Auto wear tier armour",
-    description="Equips and activates matching armour pieces from the backpack", default=False,
-    onEnable=COMMON + GEAR_LISTS + r"""
+    description="Equips + activates armour from the selected tier", default=False,
+    onEnable=GEAR_TIERS_CODE + r"""
 _G.RB_T_gear_armor = task.spawn(function()
   while true do
-    local c = char(); local h = hum()
+    local c = plr.Character; local h = hum()
     if h and c then
-      for _, t in ipairs(c:GetChildren()) do
-        if t:IsA("Tool") then
-          local n = string.lower(t.Name)
-          if (string.find(n, "helmet", 1, true) or string.find(n, "chestplate", 1, true) or string.find(n, "chainmail", 1, true) or string.find(n, "vest", 1, true)) and tierMatch(n) then
-            pcall(function() t:Activate() end)
-          end
-        end
-      end
       local bp = plr:FindFirstChild("Backpack")
       if bp then
         for _, t in ipairs(bp:GetChildren()) do
-          if t:IsA("Tool") then
+          if t:IsA("Tool") and isTierTool(t.Name) then
             local n = string.lower(t.Name)
-            if (string.find(n, "helmet", 1, true) or string.find(n, "chestplate", 1, true) or string.find(n, "chainmail", 1, true) or string.find(n, "vest", 1, true)) and tierMatch(n) then
+            if string.find(n, "helmet", 1, true) or string.find(n, "chestplate", 1, true) or string.find(n, "chainmail", 1, true) or string.find(n, "vest", 1, true) or string.find(n, "hood", 1, true) or string.find(n, "suit", 1, true) then
               pcall(function() h:EquipTool(t) end)
               task.wait(0.25)
               pcall(function() t:Activate() end)
@@ -872,14 +1022,23 @@ end)
 """,
     onDisable=r"if _G.RB_T_gear_armor then pcall(task.cancel, _G.RB_T_gear_armor) _G.RB_T_gear_armor = nil end")
 
-add(id="gear_equip_now", type="button", tab="GEAR", label="Equip tier weapon now",
-    onClick=COMMON + GEAR_LISTS + r"""
-local h = hum()
-local pick = findTool(_G.RB_CFG_GEAR or "Any", false)
-if pick and h then pcall(function() h:EquipTool(pick) end) end
-""")
+add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
+    description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
+    onEnable=GEAR_TIERS_CODE + r"""
+_G.RB_T_gear_auto = task.spawn(function()
+  local t = tierKey()
+  if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
+  for _, key in ipairs(TIERS[t] or {}) do
+    local ok = ensureItem(key, 0)
+    if type(_G.RB.log) == "function" then _G.RB.log("gear auto: " .. key .. " -> " .. (ok and "ok" or "not yet (need mats/bench)")) end
+    task.wait(0.3)
+  end
+  if type(_G.RB.log) == "function" then _G.RB.log("gear auto: pass done " .. t) end
+end)
+""",
+    onDisable=r"if _G.RB_T_gear_auto then pcall(task.cancel, _G.RB_T_gear_auto) _G.RB_T_gear_auto = nil end")
 
-add(id="gear_craft_item", type="dropdown", tab="GEAR", label="Craft item",
+add(id="gear_craft_item", type="dropdown", tab="GEAR", label="Craft single item",
     description="Pick what to craft at a station", default="StoneAxe",
     options=["StoneAxe", "StonePickaxe", "WoodenHelmet", "WoodenChestplate", "CopperAxe", "CopperPickaxe", "IronAxe", "IronPickaxe", "IronSword", "IronChainmail", "IronHelmet", "IronChestplate", "SteelChestplate", "SteelHelmet"],
     onChange=r"_G.RB_CFG_CRAFT = _G.RB_LAST_VALUE")
@@ -889,7 +1048,6 @@ add(id="gear_craft_now", type="button", tab="GEAR", label="Craft selected item (
 local Gather = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Gather")
 local item = _G.RB_CFG_CRAFT or "StoneAxe"
 local tools = { StoneAxe = true, StonePickaxe = true, WoodenHelmet = true, WoodenChestplate = true }
-local stations = { Tools = "craftingtable", Smith = "blacksmith" }
 local station = tools[item] and "craftingtable" or "blacksmith"
 local folder = workspace:FindFirstChild("Buildings")
 local target = nil

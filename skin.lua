@@ -791,10 +791,12 @@ function Panel.BuildGui(parent)
 	-- Keep the window center in viewport pixels, independent of its content scale.
 	local offset=Vector2.zero
 	local windowMotion,anchorMotion
+	local userScale=math.clamp(tonumber(_G.RB_UI_SCALE) or 0.85,0.4,1.25)
 	local function fit(animate)
 		local size=root.AbsoluteSize
 		if size.X<=0 or size.Y<=0 then return end
-		local s=math.min(1.35,size.X/(W+24),size.Y/(H+24))
+		local base=math.min(size.X/(W+24),size.Y/(H+24))
+		local s=math.min(userScale,base)
 		scale.Scale=s
 		local dx=math.max(0,(size.X-W*s)/2)
 		local dy=math.max(0,(size.Y-(minimized and TOP or H)*s)/2)
@@ -825,6 +827,30 @@ function Panel.BuildGui(parent)
 	frame(side,0,0,SIDE,TOP).InputBegan:Connect(grab)
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
+	-- bottom-right drag grip: resize the whole window (persists in _G.RB_UI_SCALE)
+	local grip=box(win,W-32,H-30,26,24,6,"field")
+	label(grip,0,0,26,24,"◢",12,"sub",bold,center)
+	grip.ZIndex=50
+	local resizing, resizeStart, resizeBase=false,nil,nil
+	grip.InputBegan:Connect(function(i)
+		if pointer(i) then
+			resizing=true
+			resizeStart=i.Position
+			resizeBase=userScale
+		end
+	end)
+	listen(Input.InputChanged,function(i)
+		if resizing and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+			local d=i.Position-resizeStart
+			local base=math.min(root.AbsoluteSize.X/(W+24),root.AbsoluteSize.Y/(H+24))
+			userScale=math.clamp(resizeBase+(d.X+d.Y)/1100,0.4,math.min(1.25,base))
+			_G.RB_UI_SCALE=userScale
+			fit(false)
+		end
+	end)
+	listen(Input.InputEnded,function(i)
+		if resizing then resizing=false end
+	end)
 	local function hide()
 		dismiss()
 		stopDrag()

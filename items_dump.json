@@ -1,0 +1,1028 @@
+{
+ "StonePickaxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    3
+   ],
+   [
+    "Stone",
+    4
+   ],
+   [
+    "Rope",
+    1
+   ]
+  ],
+  "desc": "Every rock and ore vein gives more stone and ore.",
+  "name": "Stone Pickaxe"
+ },
+ "IronChainmail": {
+  "tab": "Armour",
+  "armour": 0.1,
+  "cost": [
+   [
+    "Rope",
+    2
+   ],
+   [
+    "IronIngot",
+    13
+   ]
+  ],
+  "desc": "A shirt of riveted iron rings with sleeves and a skirt to th",
+  "at": "Smith",
+  "name": "Iron Chainmail",
+  "stage": 2
+ },
+ "SteelPickaxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "SteelIngot",
+    6
+   ]
+  ],
+  "smith": 2,
+  "desc": "A long double-pointed starmetal head. The best pickaxe: brea",
+  "at": "Smith",
+  "name": "Starmetal Pickaxe",
+  "stage": 3
+ },
+ "LeatherVest": {
+  "tab": "Armour",
+  "armour": 0.07,
+  "cost": [
+   [
+    "Leather",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ]
+  ],
+  "desc": "A sleeveless vest of tanned leather, laced at the front. Wor",
+  "name": "Leather Vest"
+ },
+ "DreadhornHorns": {
+  "tab": "Armour",
+  "armour": 0.1,
+  "cost": [],
+  "desc": "The great horns of a Dreadhorn, the rock at their roots stil",
+  "name": "Dreadhorn Horns"
+ },
+ "BoneHelmet": {
+  "tab": "Armour",
+  "armour": 0.1,
+  "cost": [
+   [
+    "Bone",
+    3
+   ],
+   [
+    "Rope",
+    2
+   ]
+  ],
+  "desc": "Curved bone plates lashed into a cap, a row of teeth along t",
+  "name": "Bone Helmet"
+ },
+ "Compass": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "IronIngot",
+    1
+   ],
+   [
+    "CopperIngot",
+    2
+   ]
+  ],
+  "desc": "A copper case with a needle that always points home. Hold it",
+  "name": "Compass",
+  "stage": 2
+ },
+ "SteelSword": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "Stick",
+    1
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "SteelIngot",
+    9
+   ]
+  ],
+  "smith": 2,
+  "desc": "A long blued starmetal blade with a fuller and a cross guard",
+  "at": "Smith",
+  "name": "Starmetal Sword",
+  "melee": 19,
+  "stage": 3
+ },
+ "WoodenBucket": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    6
+   ],
+   [
+    "Rope",
+    2
+   ]
+  ],
+  "desc": "Carries water from a well to your crops.",
+  "name": "Wooden Bucket"
+ },
+ "BountyTablet": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "SteelIngot",
+    2
+   ],
+   [
+    "CopperIngot",
+    3
+   ],
+   [
+    "CrystalShard",
+    2
+   ],
+   [
+    "PowerCell",
+    2
+   ],
+   [
+    "Leather",
+    1
+   ]
+  ],
+  "desc": "A hunter's tablet with a line to every Bounty Post. Use it i",
+  "at": "Bounty",
+  "name": "Bounty Tablet",
+  "stage": 3
+ },
+ "CopperPickaxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "CopperIngot",
+    5
+   ]
+  ],
+  "desc": "Breaks rock and ore faster than stone, and they give more.",
+  "at": "Smith",
+  "name": "Copper Pickaxe",
+  "stage": 2
+ },
+ "IronSword": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "Stick",
+    1
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "IronIngot",
+    10
+   ]
+  ],
+  "desc": "A straight double-edged iron blade. Swing to slash, plus a h",
+  "at": "Smith",
+  "name": "Iron Sword",
+  "melee": 15,
+  "stage": 2
+ },
+ "MendInjector": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "VitalGland",
+    1
+   ],
+   [
+    "PowerCell",
+    1
+   ],
+   [
+    "CrystalShard",
+    1
+   ]
+  ],
+  "desc": "A sealed pen of glowing mending serum. Use it in your hand t",
+  "at": "BioLab",
+  "name": "Mend Injector",
+  "stage": 3
+ },
+ "ThrowingSpear": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "Stick",
+    5
+   ],
+   [
+    "Stone",
+    3
+   ],
+   [
+    "Rope",
+    1
+   ]
+  ],
+  "desc": "A light spear with a knapped stone point. Use to stab; hold ",
+  "name": "Spear",
+  "melee": 16
+ },
+ "Hushfang": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "PowerCell",
+    2
+   ],
+   [
+    "SteelIngot",
+    6
+   ],
+   [
+    "CrystalShard",
+    4
+   ],
+   [
+    "Leather",
+    3
+   ],
+   [
+    "Bone",
+    2
+   ]
+  ],
+  "desc": "A suppressed blaster that a Bounty Hunter alone can fire. Fo",
+  "at": "Bounty",
+  "name": "Hushfang",
+  "stage": 3
+ },
+ "StarfallRig": {
+  "tab": "Armour",
+  "cost": [
+   [
+    "SteelIngot",
+    16
+   ],
+   [
+    "PowerCell",
+    4
+   ],
+   [
+    "CrystalShard",
+    12
+   ]
+  ],
+  "smith": 2,
+  "desc": "A starmetal flight rig worn on the back. Press V to take off",
+  "at": "Smith",
+  "name": "Starfall Rig",
+  "stage": 3
+ },
+ "ShadeHood": {
+  "tab": "Armour",
+  "armour": 0.04,
+  "cost": [
+   [
+    "Cloth",
+    3
+   ],
+   [
+    "Leather",
+    1
+   ],
+   [
+    "CrystalShard",
+    2
+   ]
+  ],
+  "desc": "A dark hood woven with crystal thread. Worn with the Shade S",
+  "at": "Bounty",
+  "name": "Shade Hood",
+  "stage": 3
+ },
+ "Torch": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    3
+   ],
+   [
+    "Fiber",
+    2
+   ]
+  ],
+  "desc": "A bundle of dry fiber on a stick. Hold it out to light the d",
+  "name": "Torch"
+ },
+ "Rope": {
+  "tab": "Mats",
+  "cost": [
+   [
+    "Fiber",
+    2
+   ]
+  ],
+  "desc": "Twisted plant fiber. Binds tools together.",
+  "name": "Rope"
+ },
+ "RepairHammer": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    4
+   ],
+   [
+    "Stone",
+    5
+   ]
+  ],
+  "desc": "A heavy stone mallet. Swing it at one of your nation's damag",
+  "name": "Repair Hammer"
+ },
+ "Wrench": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    3
+   ],
+   [
+    "Stone",
+    3
+   ],
+   [
+    "Rope",
+    1
+   ]
+  ],
+  "desc": "Hold it at a building: use its Move option (G) to pick it up",
+  "name": "Wrench"
+ },
+ "Tunic": {
+  "tab": "Armour",
+  "armour": 0.04,
+  "cost": [
+   [
+    "Rope",
+    1
+   ],
+   [
+    "Cloth",
+    2
+   ]
+  ],
+  "desc": "A coarse cloth tunic. Worn under armour. Use it to put it on",
+  "name": "Tunic"
+ },
+ "IronChestplate": {
+  "tab": "Armour",
+  "armour": 0.3,
+  "cost": [
+   [
+    "Rope",
+    5
+   ],
+   [
+    "IronIngot",
+    22
+   ]
+  ],
+  "desc": "Knight's plate: a ridged breastplate, a fauld over the hips,",
+  "at": "Smith",
+  "name": "Iron Chestplate",
+  "stage": 2
+ },
+ "BoneSpear": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "Stick",
+    4
+   ],
+   [
+    "Bone",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ]
+  ],
+  "desc": "A spear tipped with a sharpened bone point. Hits harder than",
+  "name": "Bone Spear",
+  "melee": 20
+ },
+ "VitalGland": {
+  "tab": "Mats",
+  "cost": [
+   [
+    "Meat",
+    2
+   ],
+   [
+    "Bone",
+    1
+   ],
+   [
+    "CrystalShard",
+    1
+   ]
+  ],
+  "desc": "A living gland grown in a lab from animal tissue, warm and f",
+  "at": "BioLab",
+  "name": "Vital Gland",
+  "stage": 3
+ },
+ "HuntingBow": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "Stick",
+    5
+   ],
+   [
+    "Bone",
+    2
+   ],
+   [
+    "Rope",
+    2
+   ]
+  ],
+  "desc": "A bent stave strung with twisted sinew. Hold AIM (right clic",
+  "name": "Hunting Bow"
+ },
+ "Arrow": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "Bone",
+    1
+   ],
+   [
+    "Fiber",
+    1
+   ]
+  ],
+  "desc": "A straight shaft with a bone head and cloth vanes. The Hunti",
+  "name": "Arrow"
+ },
+ "WoodenHelmet": {
+  "tab": "Armour",
+  "armour": 0.08,
+  "cost": [
+   [
+    "Stick",
+    6
+   ],
+   [
+    "Rope",
+    2
+   ]
+  ],
+  "desc": "A cap of carved wooden slats. Use it to put it on.",
+  "name": "Wooden Helmet"
+ },
+ "IronAxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "IronIngot",
+    7
+   ]
+  ],
+  "desc": "A heavy bearded iron axe. Chops faster than copper and every",
+  "at": "Smith",
+  "name": "Iron Axe",
+  "stage": 2
+ },
+ "CopperAxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "CopperIngot",
+    5
+   ]
+  ],
+  "desc": "A flared copper blade. Chops faster than stone and every tre",
+  "at": "Smith",
+  "name": "Copper Axe",
+  "stage": 2
+ },
+ "NightstalkerMask": {
+  "tab": "Armour",
+  "armour": 0.08,
+  "cost": [],
+  "desc": "A Nightstalker's pale skull, worn as a mask. Goes over any h",
+  "name": "Nightstalker Mask"
+ },
+ "StoneAxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    4
+   ],
+   [
+    "Stone",
+    3
+   ],
+   [
+    "Rope",
+    1
+   ]
+  ],
+  "desc": "A sharp stone head bound to a haft. Every tree gives more lo",
+  "name": "Stone Axe"
+ },
+ "TrackerBand": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Leather",
+    1
+   ],
+   [
+    "CopperIngot",
+    2
+   ],
+   [
+    "CrystalShard",
+    1
+   ],
+   [
+    "PowerCell",
+    1
+   ]
+  ],
+  "desc": "A receiver strapped to your left forearm. While you hunt a b",
+  "at": "Bounty",
+  "name": "Tracker Band",
+  "stage": 3
+ },
+ "WoodenChestplate": {
+  "tab": "Armour",
+  "armour": 0.15,
+  "cost": [
+   [
+    "Stick",
+    6
+   ],
+   [
+    "Rope",
+    2
+   ]
+  ],
+  "desc": "Bound planks over your chest, with shoulder guards. Use it t",
+  "name": "Wooden Chestplate"
+ },
+ "SeedPouch": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Fiber",
+    3
+   ],
+   [
+    "Rope",
+    1
+   ]
+  ],
+  "desc": "A cloth pouch you tie on your waistband. Use it to put it on",
+  "name": "Seed Pouch"
+ },
+ "IronHelmet": {
+  "tab": "Armour",
+  "armour": 0.16,
+  "cost": [
+   [
+    "Rope",
+    4
+   ],
+   [
+    "IronIngot",
+    16
+   ]
+  ],
+  "desc": "A knight's great helm of iron over the whole head, with eye ",
+  "at": "Smith",
+  "name": "Iron Helmet",
+  "stage": 2
+ },
+ "SteelShoulderGuns": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "PowerCell",
+    5
+   ],
+   [
+    "SteelIngot",
+    14
+   ],
+   [
+    "CopperIngot",
+    12
+   ]
+  ],
+  "smith": 2,
+  "desc": "A rotary gun over each shoulder on starmetal struts. Use to ",
+  "at": "Smith",
+  "name": "Starmetal Shoulder Rotaries",
+  "stage": 3
+ },
+ "SkitterClaws": {
+  "tab": "Armour",
+  "armour": 0.04,
+  "cost": [],
+  "desc": "Chitin guards with a Skitter's jaw hooked down each arm. Wor",
+  "name": "Skitter Claws"
+ },
+ "RavagerMantle": {
+  "tab": "Armour",
+  "armour": 0.06,
+  "cost": [],
+  "desc": "Slabs of a Ravager's back for your shoulders, its crest stil",
+  "name": "Ravager Mantle"
+ },
+ "PowerCell": {
+  "tab": "Mats",
+  "cost": [
+   [
+    "CopperIngot",
+    1
+   ],
+   [
+    "IronIngot",
+    1
+   ],
+   [
+    "CrystalShard",
+    2
+   ]
+  ],
+  "desc": "A glowing crystal core in a steel and copper case. Spacecraf",
+  "name": "Power Cell",
+  "stage": 3
+ },
+ "ShadeSuit": {
+  "tab": "Armour",
+  "armour": 0.07,
+  "cost": [
+   [
+    "Cloth",
+    5
+   ],
+   [
+    "Leather",
+    3
+   ],
+   [
+    "CrystalShard",
+    3
+   ],
+   [
+    "PowerCell",
+    1
+   ]
+  ],
+  "desc": "Soft dark plates over cloth that bends the light. Worn with ",
+  "at": "Bounty",
+  "name": "Shade Suit",
+  "stage": 3
+ },
+ "Bandage": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Cloth",
+    1
+   ],
+   [
+    "Fiber",
+    2
+   ]
+  ],
+  "desc": "A roll of clean cloth. Use it in your hand to wrap a wound (",
+  "name": "Bandage",
+  "stage": 2
+ },
+ "StarforgeHammer": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "SteelIngot",
+    4
+   ],
+   [
+    "CrystalShard",
+    2
+   ],
+   [
+    "PowerCell",
+    1
+   ]
+  ],
+  "smith": 2,
+  "desc": "A starmetal mallet with a live core. Swing it at one of your",
+  "at": "Smith",
+  "name": "Starforge Hammer",
+  "stage": 3
+ },
+ "CopperChestplate": {
+  "tab": "Armour",
+  "armour": 0.22,
+  "cost": [
+   [
+    "Rope",
+    4
+   ],
+   [
+    "CopperIngot",
+    15
+   ]
+  ],
+  "desc": "A copper cuirass with a chest boss, banded belly, leather sk",
+  "at": "Smith",
+  "name": "Copper Chestplate",
+  "stage": 2
+ },
+ "BoneChestplate": {
+  "tab": "Armour",
+  "armour": 0.18,
+  "cost": [
+   [
+    "Bone",
+    3
+   ],
+   [
+    "Rope",
+    2
+   ]
+  ],
+  "desc": "Rows of flat bones bound over the chest, with bone shoulder ",
+  "name": "Bone Chestplate"
+ },
+ "IronPickaxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "IronIngot",
+    7
+   ]
+  ],
+  "desc": "A long iron spike. Hard enough to break crystals.",
+  "at": "Smith",
+  "name": "Iron Pickaxe",
+  "stage": 2
+ },
+ "CopperHelmet": {
+  "tab": "Armour",
+  "armour": 0.12,
+  "cost": [
+   [
+    "Rope",
+    3
+   ],
+   [
+    "CopperIngot",
+    11
+   ]
+  ],
+  "desc": "A crested copper war helm with cheek and neck guards. Use it",
+  "at": "Smith",
+  "name": "Copper Helmet",
+  "stage": 2
+ },
+ "MutantSerum": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "VitalGland",
+    2
+   ],
+   [
+    "PowerCell",
+    1
+   ],
+   [
+    "SteelIngot",
+    1
+   ]
+  ],
+  "desc": "A heavy syringe of dark, murky serum. Inject someone strappe",
+  "at": "BioLab",
+  "name": "Mutant Serum",
+  "stage": 3
+ },
+ "SteelBlade": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "PowerCell",
+    3
+   ],
+   [
+    "SteelIngot",
+    9
+   ],
+   [
+    "CrystalShard",
+    8
+   ]
+  ],
+  "smith": 2,
+  "desc": "A starmetal hilt that holds a blade of living crystal light.",
+  "at": "Smith",
+  "name": "Riftblade",
+  "melee": 44,
+  "stage": 3
+ },
+ "SteelChestplate": {
+  "tab": "Armour",
+  "armour": 0.36,
+  "cost": [
+   [
+    "Rope",
+    5
+   ],
+   [
+    "SteelIngot",
+    16
+   ]
+  ],
+  "smith": 2,
+  "desc": "Dark starmetal plate with angular chest and chevron plates o",
+  "at": "Smith",
+  "name": "Starmetal Chestplate",
+  "stage": 3
+ },
+ "CrystalAxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "IronIngot",
+    6
+   ],
+   [
+    "CrystalShard",
+    8
+   ]
+  ],
+  "desc": "A blade of cut crystal set in dark steel. Chops faster than ",
+  "at": "Smith",
+  "name": "Crystal Axe",
+  "stage": 3
+ },
+ "CrystalPickaxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "IronIngot",
+    6
+   ],
+   [
+    "CrystalShard",
+    8
+   ]
+  ],
+  "desc": "Two crystal points set in dark steel. Breaks rock, ore and c",
+  "at": "Smith",
+  "name": "Crystal Pickaxe",
+  "stage": 3
+ },
+ "SteelHelmet": {
+  "tab": "Armour",
+  "armour": 0.2,
+  "cost": [
+   [
+    "Rope",
+    3
+   ],
+   [
+    "SteelIngot",
+    11
+   ]
+  ],
+  "smith": 2,
+  "desc": "A faceted war helm of dark starmetal: a glowing V visor unde",
+  "at": "Smith",
+  "name": "Starmetal Helmet",
+  "stage": 3
+ },
+ "SteelAxe": {
+  "tab": "Tools",
+  "cost": [
+   [
+    "Stick",
+    2
+   ],
+   [
+    "Rope",
+    1
+   ],
+   [
+    "SteelIngot",
+    6
+   ]
+  ],
+  "smith": 2,
+  "desc": "A broad blade of folded starmetal on an iron-shod haft. The ",
+  "at": "Smith",
+  "name": "Starmetal Axe",
+  "stage": 3
+ },
+ "IronSpear": {
+  "tab": "Weapons",
+  "cost": [
+   [
+    "Stick",
+    4
+   ],
+   [
+    "Rope",
+    2
+   ],
+   [
+    "IronIngot",
+    7
+   ]
+  ],
+  "desc": "A leaf-shaped iron point on an ash shaft. Use to stab; hold ",
+  "at": "Smith",
+  "name": "Iron Spear",
+  "melee": 26,
+  "stage": 2
+ }
+}
