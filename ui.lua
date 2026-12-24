@@ -79,6 +79,7 @@ local bg = new("Frame", {
   ZIndex = 1,
   Parent = gui,
 })
+bg.Visible = false -- never cover the game screen with a fullscreen backdrop
 
 local vignette = new("ImageLabel", {
   Size = UDim2.fromScale(1, 1),

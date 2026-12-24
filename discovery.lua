@@ -10,6 +10,7 @@ local CONFIG = {
   max_parts = 1500,
   spy = true,
   commands = true,
+  ui = false,               -- no GUI by default; Astra can push features later (ui command loads it)
   dump_every = 0,           -- seconds; 0 = only on load / F7 / command
   command_poll = 1.5,
   flush_every = 2.0,
@@ -343,6 +344,7 @@ local function flush_events()
 end
 
 -- ---------------------------------------------------------------- commands
+local load_ui
 local last_command_id = 0
 local function command_result(id, ok, result)
   post('/result', { id = id, ok = ok, result = tostring(result or ''):sub(1, 4000), ts = os.time() })
@@ -385,7 +387,9 @@ local function execute_command(cmd)
     command_result(cmd.id, true, 'config updated')
   elseif kind == 'ui' then
     _G.RB_FEATURES = cmd.features or {}
+    CONFIG.ui = true
     local ok, err = true, nil
+    if type(_G.RB_UI_REBUILD) ~= 'function' and load_ui then load_ui() end
     if type(_G.RB_UI_REBUILD) == 'function' then
       ok, err = pcall(_G.RB_UI_REBUILD)
     end
@@ -410,7 +414,8 @@ local function poll_commands()
 end
 
 -- ---------------------------------------------------------------- UI file
-local function load_ui()
+load_ui = function()
+  if not CONFIG.ui then return end
   local src
   if _G.RB_UI_SOURCE then src = _G.RB_UI_SOURCE
   else

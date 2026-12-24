@@ -32,4 +32,4 @@ if not ok2 then
   notify("discovery error: " .. tostring(err):sub(1, 120))
   return
 end
-notify("bridge online (F7 = dump, UI open)")
+notify("bridge online (F7 = dump)")
