@@ -2841,6 +2841,8 @@ local function waitPromptEnabled(pr, holdKey, tries)
 end
 local function smeltIngot(oreKey, ingotKey)
   local hotKey = HOT_FOR[oreKey] or (ingotKey == "IronIngot" and "HotIronOre") or (ingotKey == "CopperIngot" and "HotCopperOre") or "HotSteel"
+  local before = invCount(ingotKey) or 0
+  local function gotMore() return (invCount(ingotKey) or 0) > before end
   local fl = forgeList()
   if #fl == 0 then
     if type(_G.RB.log) == "function" then _G.RB.log("gear: no forge found for " .. tostring(ingotKey)) end
@@ -2852,14 +2854,14 @@ local function smeltIngot(oreKey, ingotKey)
     if ab ~= nil and ab ~= plr.UserId then
       if type(_G.RB.log) == "function" then _G.RB.log("gear: anvil busy at " .. fo.model.Name .. " - next forge") end
     else
-      -- SMELT: hold ore, wait for Smelt prompt Enabled, fire, wait for Hot ore
-      pcall(function() Gather:FireServer("hold", oreKey) end)
-      task.wait(0.2)
-      if fo.smelt then
+      -- if we already have hot ore in bag, skip smelting and hammer it directly
+      if (invCount(hotKey) or 0) <= 0 and fo.smelt then
+        pcall(function() Gather:FireServer("hold", oreKey) end)
+        task.wait(0.2)
         standAtPrompt(fo.smelt, 2.5)
         task.wait(0.15)
         for smT = 1, 2 do
-          if (invCount(hotKey) or 0) > 0 or (invCount(ingotKey) or 0) > 0 then break end
+          if (invCount(hotKey) or 0) > 0 or gotMore() then break end
           local en = waitPromptEnabled(fo.smelt, oreKey, 8)
           if en then
             firePromptRaw(fo.smelt)
@@ -2869,12 +2871,12 @@ local function smeltIngot(oreKey, ingotKey)
             pcall(function() Gather:FireServer("hold", oreKey) end)
           end
           local w0 = os.clock()
-          while os.clock() - w0 < 3.2 and (invCount(hotKey) or 0) <= 0 and (invCount(ingotKey) or 0) <= 0 do task.wait(0.2) end
+          while os.clock() - w0 < 3.2 and (invCount(hotKey) or 0) <= 0 and not gotMore() do task.wait(0.2) end
         end
       end
-      if (invCount(ingotKey) or 0) > 0 then return true end
+      if gotMore() then return true end
       if (invCount(hotKey) or 0) > 0 then
-        if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt produced " .. tostring(hotKey)) end
+        if type(_G.RB.log) == "function" then _G.RB.log("gear: hammering " .. tostring(hotKey)) end
         pcall(function() Gather:FireServer("hold", hotKey) end)
         task.wait(0.2)
         if fo.hammer then
@@ -2891,7 +2893,7 @@ local function smeltIngot(oreKey, ingotKey)
             if fo.hammer.Enabled == false then pcall(function() Gather:FireServer("hold", hotKey) end) task.wait(0.15) end
             firePromptRaw(fo.hammer)
             task.wait(0.42)
-            if (invCount(ingotKey) or 0) > 0 then
+            if gotMore() then
               if type(_G.RB.log) == "function" then _G.RB.log("gear: hammered " .. tostring(hotKey) .. " -> " .. tostring(ingotKey)) end
               return true
             end
@@ -2899,10 +2901,10 @@ local function smeltIngot(oreKey, ingotKey)
           if type(_G.RB.log) == "function" then _G.RB.log("gear: hammering " .. tostring(hotKey) .. " gave no ingot (anvil busy?)") end
         end
       end
-      if (invCount(ingotKey) or 0) > 0 then return true end
+      if gotMore() then return true end
     end
   end
-  return (invCount(ingotKey) or 0) > 0
+  return gotMore()
 end
 local ensureItem
 ensureItem = function(key, depth, wantQty)
