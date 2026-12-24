@@ -179,11 +179,24 @@ local function travelTo(dest, speed)
     if gy and math.abs(gy - g0) > 3.0 then
       local tgtY = gy + 3
       local dy = tgtY - cur.Y
-      local climbSpeed = 10
-      if math.abs(dy) > 3.0 then
-        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("travel: steep - slow climb/descend") end
-        np = Vector3.new(cur.X, cur.Y + math.clamp(dy, -climbSpeed * dtStep, climbSpeed * dtStep), cur.Z)
+      local climbSpeed = 30
+      local descendSpeed = 30
+      if dy > 3.0 then
+        local clearY = tgtY
+        for k = 1, 8 do
+          local sx = cur.X + dir.X * (k * 5)
+          local sz = cur.Z + dir.Z * (k * 5)
+          local sgy = groundYAt(sx, sz, cur.Y)
+          if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
+        end
+        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("travel: steep - climb clearance") end
+        np = Vector3.new(cur.X, cur.Y + math.min(climbSpeed * dtStep, clearY - cur.Y), cur.Z)
         pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+      elseif dy < -3.0 then
+        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("travel: steep - descend") end
+        local ny = math.max(tgtY, cur.Y - descendSpeed * dtStep)
+        np = Vector3.new(np.X, ny, np.Z)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
       else
         np = Vector3.new(np.X, tgtY, np.Z)
         pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
@@ -2304,11 +2317,24 @@ local function travelToPos(dest)
     if gy and math.abs(gy - g0) > 3.0 then
       local tgtY = gy + 3
       local dy = tgtY - cur.Y
-      local climbSpeed = 10
-      if math.abs(dy) > 3.0 then
-        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("gear travel: steep - slow climb/descend") end
-        np = Vector3.new(cur.X, cur.Y + math.clamp(dy, -climbSpeed * dtStep, climbSpeed * dtStep), cur.Z)
+      local climbSpeed = 30
+      local descendSpeed = 30
+      if dy > 3.0 then
+        local clearY = tgtY
+        for k = 1, 8 do
+          local sx = cur.X + dir.X * (k * 5)
+          local sz = cur.Z + dir.Z * (k * 5)
+          local sgy = groundYAt(sx, sz, cur.Y)
+          if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
+        end
+        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("gear travel: steep - climb clearance") end
+        np = Vector3.new(cur.X, cur.Y + math.min(climbSpeed * dtStep, clearY - cur.Y), cur.Z)
         pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+      elseif dy < -3.0 then
+        if tNow - lastClimbLog > 3 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("gear travel: steep - descend") end
+        local ny = math.max(tgtY, cur.Y - descendSpeed * dtStep)
+        np = Vector3.new(np.X, ny, np.Z)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
       else
         np = Vector3.new(np.X, tgtY, np.Z)
         pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
