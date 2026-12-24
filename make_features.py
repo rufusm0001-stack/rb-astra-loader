@@ -155,132 +155,107 @@ local function travelTo(dest, speed)
   end
   local function finish(ok)
     local r = hrp()
-    if r then pcall(function() r.Anchored = false end) end
+    if r then pcall(function() r.Anchored = false; r.AssemblyLinearVelocity = Vector3.zero end) end
     return ok
   end
   r0.Anchored = true
-  local spd = 110
-  local maxRise = 110
-  local lastClimbLog = 0
-  local tPrev = os.clock() - 0.016
   local tStart = os.clock()
   local hhStart = hum()
   local hpStart = hhStart and hhStart.Health or nil
-  for n = 1, 6000 do
+  local params = RaycastParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = { r0.Parent }
+  local maxT = r0.Position.Y
+  local rayTop = math.max(r0.Position.Y, dest.Y) + 1200
+  local flatTot = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z).Magnitude
+  local nSamp = math.clamp(math.ceil(flatTot / 20), 4, 40)
+  for i = 0, nSamp do
+    local t = i / nSamp
+    local x = r0.Position.X + (dest.X - r0.Position.X) * t
+    local z = r0.Position.Z + (dest.Z - r0.Position.Z) * t
+    local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
+    if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
+  end
+  local cruiseY = math.max(r0.Position.Y, dest.Y + 12, maxT + 22)
+  local function attackedNow()
+    local hhN = hum()
+    return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
+  end
+  while os.clock() - tStart < 45 do
     local rr = hrp()
     if not rr then return false end
     local cur = rr.Position
-    local to = dest - cur
-    local flat = Vector3.new(to.X, 0, to.Z)
-    local d = flat.Magnitude
-    local tNow = os.clock()
-    local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
-    tPrev = tNow
-    if os.clock() - tStart > 50 then return finish(false) end
-    do
-      local hhN = hum()
-      if hpStart and hhN and hhN.MaxHealth > 0 then
-        if hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45 then
-          if type(_G.RB.log) == "function" then _G.RB.log("travel: ATTACKED - escaping to Town Hall") end
-          _G.RB_ATTACKED = os.clock()
-          _G.RB_ABORT = true
-          local thPos = nil
-          local ths = workspace:FindFirstChild("TownHalls")
-          if ths then
-            for _, m in ipairs(ths:GetDescendants()) do
-              if m:IsA("Model") then
-                local bp = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
-                if bp then thPos = bp.Position break end
-              elseif m:IsA("BasePart") then thPos = m.Position break end
-            end
-          end
-          local safeY = math.max(cur.Y, thPos and thPos.Y or cur.Y) + 80
-          local tE = os.clock()
-          while os.clock() - tE < 8 do
-            local re = hrp()
-            if not re then break end
-            if re.Position.Y >= safeY then break end
-            local p = re.Position
-            local ny = math.min(safeY, p.Y + 60 * 0.05)
-            pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
-            task.wait(0.05)
-          end
-          if thPos then
-            local tE2 = os.clock()
-            while os.clock() - tE2 < 12 do
-              local re = hrp()
-              if not re then break end
-              local p = re.Position
-              local fl = Vector3.new(thPos.X - p.X, 0, thPos.Z - p.Z)
-              if fl.Magnitude < 4 then break end
-              local d2 = fl.Unit
-              local np2 = p + d2 * math.min(fl.Magnitude, 110 * 0.05)
-              pcall(function() re.CFrame = CFrame.new(np2) * (re.CFrame - re.CFrame.Position) end)
-              task.wait(0.05)
-            end
-            local tE3 = os.clock()
-            local tgtY = thPos.Y + 8
-            while os.clock() - tE3 < 10 do
-              local re = hrp()
-              if not re then break end
-              local p = re.Position
-              if p.Y <= tgtY + 0.5 then break end
-              local ny = math.max(tgtY, p.Y - 45 * 0.05)
-              pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
-              task.wait(0.05)
-            end
-          end
-          return finish(false)
+    if attackedNow() then
+      if type(_G.RB.log) == "function" then _G.RB.log("travel: ATTACKED - escaping to Town Hall") end
+      _G.RB_ATTACKED = os.clock()
+      _G.RB_ABORT = true
+      local thPos = nil
+      local ths = workspace:FindFirstChild("TownHalls")
+      if ths then
+        for _, m in ipairs(ths:GetDescendants()) do
+          if m:IsA("Model") then
+            local bp = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+            if bp then thPos = bp.Position break end
+          elseif m:IsA("BasePart") then thPos = m.Position break end
         end
       end
+      local safeY = math.max(cur.Y, thPos and thPos.Y or cur.Y) + 80
+      local tE = os.clock()
+      while os.clock() - tE < 8 do
+        local re = hrp()
+        if not re then break end
+        if re.Position.Y >= safeY then break end
+        local p = re.Position
+        pcall(function() re.CFrame = CFrame.new(p.X, math.min(safeY, p.Y + 160 * 0.05), p.Z) * (re.CFrame - re.CFrame.Position) end)
+        task.wait(0.05)
+      end
+      if thPos then
+        local tE2 = os.clock()
+        while os.clock() - tE2 < 12 do
+          local re = hrp()
+          if not re then break end
+          local p = re.Position
+          local fl = Vector3.new(thPos.X - p.X, 0, thPos.Z - p.Z)
+          if fl.Magnitude < 4 then break end
+          local d2 = fl.Unit
+          pcall(function() re.CFrame = CFrame.new(p + d2 * math.min(fl.Magnitude, 110 * 0.05)) * (re.CFrame - re.CFrame.Position) end)
+          task.wait(0.05)
+        end
+        local tE3 = os.clock()
+        local tgtY = thPos.Y + 8
+        while os.clock() - tE3 < 10 do
+          local re = hrp()
+          if not re then break end
+          local p = re.Position
+          if p.Y <= tgtY + 0.5 then break end
+          pcall(function() re.CFrame = CFrame.new(p.X, math.max(tgtY, p.Y - 110 * 0.05), p.Z) * (re.CFrame - re.CFrame.Position) end)
+          task.wait(0.05)
+        end
+      end
+      return finish(false)
     end
-    if d < 1.8 then
-      if cur.Y > dest.Y + 1.2 then
-        local ny = math.max(dest.Y, cur.Y - maxRise * dtStep)
-        local npD = Vector3.new(cur.X, ny, cur.Z)
-        pcall(function() rr.CFrame = CFrame.new(npD) * (rr.CFrame - rr.CFrame.Position) end)
-        task.wait()
+    if cur.Y < cruiseY - 0.5 then
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 160 * 0.05), cur.Z)
+      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+    else
+      local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
+      local d = to.Magnitude
+      if d > 2 then
+        local dir = to / d
+        local sp = 110
+        if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
+        local step = math.min(d, sp * 0.05)
+        local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
+      elseif cur.Y > dest.Y + 1.0 then
+        local ny = math.max(dest.Y, cur.Y - 110 * 0.05)
+        pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
       end
-    else
-      local gcur = groundYAt(cur.X, cur.Z, cur.Y)
-      local grounded = gcur and (cur.Y - (gcur + 3) <= 5)
-      local sp = spd
-      if d < 10 then sp = 28 elseif d < 30 then sp = 45 elseif not grounded then sp = 70 end
-      local stepLen = math.min(d, sp * dtStep)
-      local dir = flat / d
-      local np = cur + dir * stepLen
-      local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
-      local gy = groundYAt(np.X, np.Z, cur.Y)
-      if gy and math.abs(gy - g0) > 3.0 then
-        local clearY = gy + 3
-        for k = 1, 12 do
-          local sx = cur.X + dir.X * (k * 8)
-          local sz = cur.Z + dir.Z * (k * 8)
-          local sgy = groundYAt(sx, sz, cur.Y)
-          if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
-        end
-        if cur.Y < clearY - 1 then
-          if tNow - lastClimbLog > 20 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("travel: steep - climb clearance") end
-          np = Vector3.new(cur.X, cur.Y + math.min(maxRise * dtStep, clearY - cur.Y), cur.Z)
-          pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
-        else
-          np = Vector3.new(np.X, cur.Y, np.Z)
-          pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
-        end
-      else
-        if gy then
-          if cur.Y - (gy + 3) > 5 then np = Vector3.new(np.X, cur.Y, np.Z)
-          else np = Vector3.new(np.X, gy + 3, np.Z) end
-        else
-          np = Vector3.new(np.X, cur.Y, np.Z)
-        end
-        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
-      end
-      pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-      task.wait()
     end
+    pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+    task.wait()
   end
   return finish(false)
 end
@@ -2345,7 +2320,7 @@ local function walkMoveToPos(dest)
   end
   return false
 end
-local function travelToPos(dest)
+local function travelToPos(dest, speed)
   local r0 = root()
   if not r0 or not dest then return false end
   do
@@ -2357,132 +2332,107 @@ local function travelToPos(dest)
   end
   local function finish(ok)
     local r = root()
-    if r then pcall(function() r.Anchored = false end) end
+    if r then pcall(function() r.Anchored = false; r.AssemblyLinearVelocity = Vector3.zero end) end
     return ok
   end
   r0.Anchored = true
-  local spd = 110
-  local maxRise = 110
-  local lastClimbLog = 0
-  local tPrev = os.clock() - 0.016
   local tStart = os.clock()
   local hhStart = hum()
   local hpStart = hhStart and hhStart.Health or nil
-  for n = 1, 6000 do
+  local params = RaycastParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = { r0.Parent }
+  local maxT = r0.Position.Y
+  local rayTop = math.max(r0.Position.Y, dest.Y) + 1200
+  local flatTot = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z).Magnitude
+  local nSamp = math.clamp(math.ceil(flatTot / 20), 4, 40)
+  for i = 0, nSamp do
+    local t = i / nSamp
+    local x = r0.Position.X + (dest.X - r0.Position.X) * t
+    local z = r0.Position.Z + (dest.Z - r0.Position.Z) * t
+    local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
+    if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
+  end
+  local cruiseY = math.max(r0.Position.Y, dest.Y + 12, maxT + 22)
+  local function attackedNow()
+    local hhN = hum()
+    return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
+  end
+  while os.clock() - tStart < 45 do
     local rr = root()
     if not rr then return false end
     local cur = rr.Position
-    local to = dest - cur
-    local flat = Vector3.new(to.X, 0, to.Z)
-    local d = flat.Magnitude
-    local tNow = os.clock()
-    local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
-    tPrev = tNow
-    if os.clock() - tStart > 50 then return finish(false) end
-    do
-      local hhN = hum()
-      if hpStart and hhN and hhN.MaxHealth > 0 then
-        if hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45 then
-          if type(_G.RB.log) == "function" then _G.RB.log("gear travel: ATTACKED - escaping to Town Hall") end
-          _G.RB_ATTACKED = os.clock()
-          _G.RB_ABORT = true
-          local thPos = nil
-          local ths = workspace:FindFirstChild("TownHalls")
-          if ths then
-            for _, m in ipairs(ths:GetDescendants()) do
-              if m:IsA("Model") then
-                local bp = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
-                if bp then thPos = bp.Position break end
-              elseif m:IsA("BasePart") then thPos = m.Position break end
-            end
-          end
-          local safeY = math.max(cur.Y, thPos and thPos.Y or cur.Y) + 80
-          local tE = os.clock()
-          while os.clock() - tE < 8 do
-            local re = root()
-            if not re then break end
-            if re.Position.Y >= safeY then break end
-            local p = re.Position
-            local ny = math.min(safeY, p.Y + 60 * 0.05)
-            pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
-            task.wait(0.05)
-          end
-          if thPos then
-            local tE2 = os.clock()
-            while os.clock() - tE2 < 12 do
-              local re = root()
-              if not re then break end
-              local p = re.Position
-              local fl = Vector3.new(thPos.X - p.X, 0, thPos.Z - p.Z)
-              if fl.Magnitude < 4 then break end
-              local d2 = fl.Unit
-              local np2 = p + d2 * math.min(fl.Magnitude, 110 * 0.05)
-              pcall(function() re.CFrame = CFrame.new(np2) * (re.CFrame - re.CFrame.Position) end)
-              task.wait(0.05)
-            end
-            local tE3 = os.clock()
-            local tgtY = thPos.Y + 8
-            while os.clock() - tE3 < 10 do
-              local re = root()
-              if not re then break end
-              local p = re.Position
-              if p.Y <= tgtY + 0.5 then break end
-              local ny = math.max(tgtY, p.Y - 45 * 0.05)
-              pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
-              task.wait(0.05)
-            end
-          end
-          return finish(false)
+    if attackedNow() then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear travel: ATTACKED - escaping to Town Hall") end
+      _G.RB_ATTACKED = os.clock()
+      _G.RB_ABORT = true
+      local thPos = nil
+      local ths = workspace:FindFirstChild("TownHalls")
+      if ths then
+        for _, m in ipairs(ths:GetDescendants()) do
+          if m:IsA("Model") then
+            local bp = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+            if bp then thPos = bp.Position break end
+          elseif m:IsA("BasePart") then thPos = m.Position break end
         end
       end
+      local safeY = math.max(cur.Y, thPos and thPos.Y or cur.Y) + 80
+      local tE = os.clock()
+      while os.clock() - tE < 8 do
+        local re = root()
+        if not re then break end
+        if re.Position.Y >= safeY then break end
+        local p = re.Position
+        pcall(function() re.CFrame = CFrame.new(p.X, math.min(safeY, p.Y + 160 * 0.05), p.Z) * (re.CFrame - re.CFrame.Position) end)
+        task.wait(0.05)
+      end
+      if thPos then
+        local tE2 = os.clock()
+        while os.clock() - tE2 < 12 do
+          local re = root()
+          if not re then break end
+          local p = re.Position
+          local fl = Vector3.new(thPos.X - p.X, 0, thPos.Z - p.Z)
+          if fl.Magnitude < 4 then break end
+          local d2 = fl.Unit
+          pcall(function() re.CFrame = CFrame.new(p + d2 * math.min(fl.Magnitude, 110 * 0.05)) * (re.CFrame - re.CFrame.Position) end)
+          task.wait(0.05)
+        end
+        local tE3 = os.clock()
+        local tgtY = thPos.Y + 8
+        while os.clock() - tE3 < 10 do
+          local re = root()
+          if not re then break end
+          local p = re.Position
+          if p.Y <= tgtY + 0.5 then break end
+          pcall(function() re.CFrame = CFrame.new(p.X, math.max(tgtY, p.Y - 110 * 0.05), p.Z) * (re.CFrame - re.CFrame.Position) end)
+          task.wait(0.05)
+        end
+      end
+      return finish(false)
     end
-    if d < 1.8 then
-      if cur.Y > dest.Y + 1.2 then
-        local ny = math.max(dest.Y, cur.Y - maxRise * dtStep)
-        local npD = Vector3.new(cur.X, ny, cur.Z)
-        pcall(function() rr.CFrame = CFrame.new(npD) * (rr.CFrame - rr.CFrame.Position) end)
-        task.wait()
+    if cur.Y < cruiseY - 0.5 then
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 160 * 0.05), cur.Z)
+      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+    else
+      local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
+      local d = to.Magnitude
+      if d > 2 then
+        local dir = to / d
+        local sp = 110
+        if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
+        local step = math.min(d, sp * 0.05)
+        local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
+        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
+      elseif cur.Y > dest.Y + 1.0 then
+        local ny = math.max(dest.Y, cur.Y - 110 * 0.05)
+        pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
       end
-    else
-      local gcur = groundYAt(cur.X, cur.Z, cur.Y)
-      local grounded = gcur and (cur.Y - (gcur + 3) <= 5)
-      local sp = spd
-      if d < 10 then sp = 28 elseif d < 30 then sp = 45 elseif not grounded then sp = 70 end
-      local stepLen = math.min(d, sp * dtStep)
-      local dir = flat / d
-      local np = cur + dir * stepLen
-      local g0 = groundYAt(cur.X, cur.Z, cur.Y) or (cur.Y - 3)
-      local gy = groundYAt(np.X, np.Z, cur.Y)
-      if gy and math.abs(gy - g0) > 3.0 then
-        local clearY = gy + 3
-        for k = 1, 12 do
-          local sx = cur.X + dir.X * (k * 8)
-          local sz = cur.Z + dir.Z * (k * 8)
-          local sgy = groundYAt(sx, sz, cur.Y)
-          if sgy and (sgy + 6) > clearY then clearY = sgy + 6 end
-        end
-        if cur.Y < clearY - 1 then
-          if tNow - lastClimbLog > 20 and type(_G.RB.log) == "function" then lastClimbLog = tNow; _G.RB.log("gear travel: steep - climb clearance") end
-          np = Vector3.new(cur.X, cur.Y + math.min(maxRise * dtStep, clearY - cur.Y), cur.Z)
-          pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
-        else
-          np = Vector3.new(np.X, cur.Y, np.Z)
-          pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
-        end
-      else
-        if gy then
-          if cur.Y - (gy + 3) > 5 then np = Vector3.new(np.X, cur.Y, np.Z)
-          else np = Vector3.new(np.X, gy + 3, np.Z) end
-        else
-          np = Vector3.new(np.X, cur.Y, np.Z)
-        end
-        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
-      end
-      pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
-      task.wait()
     end
+    pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
+    task.wait()
   end
   return finish(false)
 end
