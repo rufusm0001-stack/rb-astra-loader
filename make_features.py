@@ -240,9 +240,16 @@ local function collectNear(root, radius, maxN)
 end
 _G.RB_CFG_GATHER_ON = true
 _G.RB_T_farm_gather = task.spawn(function()
+  local lastId, lastPos = nil, nil
   while true do
     local root = hrp()
     if root then
+      -- if the node we were hitting died asynchronously, wait for its drops and collect them before moving on
+      if lastId and PN.live[lastId] == nil then
+        task.wait(0.25)
+        waitCollect(lastPos, 3.0)
+        lastId = nil
+      end
       if _G.RB_CFG_GATHER_PICKUP ~= false then collectNear(root, 70, 2) end
       local best, bestd = nil, 1e9
       for id, v in pairs(PN.live) do
@@ -272,6 +279,7 @@ _G.RB_T_farm_gather = task.spawn(function()
         local stand = pos + node.cf.LookVector * standDist
         stand = Vector3.new(stand.X, pos.Y + 3, stand.Z)
         if not travelTo(stand) then travelTo(Vector3.new(pos.X, pos.Y + 3, pos.Z)) end
+        lastId, lastPos = node.id, pos
         local rr = hrp()
         if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, pos) end) end
         task.wait(0.08)
@@ -303,9 +311,12 @@ _G.RB_T_farm_gather = task.spawn(function()
         end
         task.wait((tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000 + math.random() * 0.05)
         -- if the node just died, wait for drops to spawn then collect all around it before moving on
-        if PN.live[node.id] == nil and _G.RB_CFG_GATHER_PICKUP ~= false then
-          task.wait(0.3)
-          waitCollect(pos, 2.8)
+        if PN.live[node.id] == nil then
+          if _G.RB_CFG_GATHER_PICKUP ~= false then
+            task.wait(0.3)
+            waitCollect(pos, 3.0)
+          end
+          lastId = nil
         end
       else
         task.wait(0.4)
