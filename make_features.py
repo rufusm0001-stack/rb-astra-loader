@@ -140,7 +140,7 @@ local function travelTo(dest, speed)
         local dg = gy - g0
         local maxUp = 20 * dtStep
         local maxDown = 30 * dtStep
-        if dg > maxUp or -dg > maxDown then
+        if (dg > maxUp or -dg > maxDown) and math.abs(dg) > 6 then
           local ratio = 1
           if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
           if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
@@ -433,12 +433,28 @@ _G.RB_T_farm_gather = task.spawn(function()
         rr = hrp()
         if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, pos) end) end
         task.wait(0.08)
-        if kind == "tree" or kind == "crystal" then
-          if not combatAttack() then gatherHitAt(node.cf, 3) end
-        elseif kind == "rock" or kind == "ore" then
-          if not gatherHitAt(node.cf, 3) then
-            pcall(function() Gather:FireServer("hit", node.id, 3) end)
+        if kind == "tree" or kind == "crystal" or kind == "rock" or kind == "ore" then
+          local okg, gg = pcall(getrenv)
+          gg = okg and type(gg) == "table" and gg._G or nil
+          local dummy = Instance.new("Part")
+          dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
+          dummy.CFrame = CFrame.lookAt(pos + Vector3.new(0, 2, 0) + node.cf.LookVector * 1.5, pos + Vector3.new(0, 2, 0))
+          dummy.Parent = workspace
+          for hitN = 1, 60 do
+            if PN.live[node.id] == nil then break end
+            local ch2 = char()
+            if ch2 and (tonumber(ch2:GetAttribute("Carrying")) or 0) > 0 then
+              pcall(function() Gather:FireServer("drop", true) end)
+              task.wait(0.3)
+            end
+            if gg and type(gg.GatherHit) == "function" then
+              pcall(gg.GatherHit, 3, dummy)
+            else
+              pcall(function() Gather:FireServer("hit", node.id, 3) end)
+            end
+            task.wait(0.035)
           end
+          dummy:Destroy()
         else
           local bestP, bestPD = nil, 14
           for _, d in ipairs(workspace:GetDescendants()) do
@@ -466,7 +482,7 @@ _G.RB_T_farm_gather = task.spawn(function()
             end
           end
         end
-        task.wait((tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000 + math.random() * 0.05)
+        task.wait(0.05)
         -- if the node just died, wait for drops to spawn then collect all around it before moving on
         if PN.live[node.id] == nil then
           if _G.RB_CFG_GATHER_PICKUP ~= false then
@@ -809,13 +825,22 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
   end
   local tier = tierKey()
   local lines = {}
-  local need = {}
-  local function addMat(mat, qty, depth)
+  local pool = {}
+  for k, v in pairs(counts) do pool[k] = v end
+  local agg, rows = {}, {}
+  local function consume(mat, qty, depth)
+    if qty <= 0 then return end
+    local have = pool[mat] or 0
+    local use = math.min(have, qty)
+    pool[mat] = have - use
+    local short = qty - use
+    if short <= 0 then return end
+    local key = tostring(depth) .. "|" .. mat
+    if not agg[key] then agg[key] = { mat = mat, depth = depth, left = 0 }; rows[#rows + 1] = agg[key] end
+    agg[key].left = agg[key].left + short
     local d = defs[mat]
     if d and type(d.cost) == "table" and depth < 4 then
-      for _, c in ipairs(d.cost) do addMat(tostring(c[1]), (tonumber(c[2]) or 1) * qty, depth + 1) end
-    else
-      need[mat] = (need[mat] or 0) + qty
+      for _, c in ipairs(d.cost) do consume(tostring(c[1]), (tonumber(c[2]) or 1) * short, depth + 1) end
     end
   end
   local haveCount, totalCount = 0, 0
@@ -830,26 +855,28 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
     else
       itemLines[#itemLines + 1] = '<font color="#6E6E78">○</font> <font color="#B9B9C2">' .. name .. '</font>'
       if defs[key] and type(defs[key].cost) == "table" then
-        for _, c in ipairs(defs[key].cost) do addMat(tostring(c[1]), tonumber(c[2]) or 1, 0) end
+        for _, c in ipairs(defs[key].cost) do consume(tostring(c[1]), tonumber(c[2]) or 1, 0) end
       end
     end
   end
+  table.sort(rows, function(a, b)
+    if a.depth ~= b.depth then return a.depth < b.depth end
+    return a.left > b.left
+  end)
   lines[#lines + 1] = '<font color="#FFAA4A"><b>ITEMS</b></font>  <font color="#8C8C96">' .. haveCount .. '/' .. totalCount .. '</font>'
   for _, l in ipairs(itemLines) do lines[#lines + 1] = l end
   lines[#lines + 1] = ""
   lines[#lines + 1] = '<font color="#FFAA4A"><b>MATERIALS LEFT</b></font>'
-  local mats = {}
-  for mat, qty in pairs(need) do
-    local left = qty - (counts[mat] or 0)
-    if left > 0 then mats[#mats + 1] = { mat = mat, left = left } end
-  end
-  table.sort(mats, function(a, b) return a.left > b.left end)
-  if #mats == 0 then
+  if #rows == 0 then
     lines[#lines + 1] = '<font color="#7DFF9B">● All materials ready</font>'
   else
-    for i, m in ipairs(mats) do
-      if i > 11 then lines[#lines + 1] = '<font color="#8C8C96">+ ' .. tostring(#mats - 11) .. ' more…</font>' break end
-      lines[#lines + 1] = '<font color="#8C8C96">●</font> <font color="#F2F2F5">' .. m.mat .. '</font>   <font color="#FFD166"><b>x' .. tostring(m.left) .. '</b></font>'
+    for i, m in ipairs(rows) do
+      if i > 14 then lines[#lines + 1] = '<font color="#8C8C96">+ ' .. tostring(#rows - 14) .. ' more…</font>' break end
+      if m.depth > 0 then
+        lines[#lines + 1] = '<font color="#8C8C96">    ↳ </font><font color="#D9D9DF">' .. m.mat .. '</font>  <font color="#FFD166"><b>x' .. tostring(m.left) .. '</b></font>'
+      else
+        lines[#lines + 1] = '<font color="#8C8C96">●</font> <font color="#F2F2F5">' .. m.mat .. '</font>   <font color="#FFD166"><b>x' .. tostring(m.left) .. '</b></font>'
+      end
     end
   end
   body.Text = table.concat(lines, "\n")
@@ -2119,7 +2146,7 @@ local function travelToPos(dest)
         local dg = gy - g0
         local maxUp = 20 * dtStep
         local maxDown = 30 * dtStep
-        if dg > maxUp or -dg > maxDown then
+        if (dg > maxUp or -dg > maxDown) and math.abs(dg) > 6 then
           local ratio = 1
           if dg > maxUp then ratio = math.min(ratio, maxUp / dg) end
           if -dg > maxDown then ratio = math.min(ratio, maxDown / (-dg)) end
@@ -2454,19 +2481,19 @@ local function gatherRaw(name)
         dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
         dummy.CFrame = CFrame.lookAt(npos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, npos + Vector3.new(0, 2, 0))
         dummy.Parent = workspace
-        for hitN = 1, 26 do
+        for hitN = 1, 60 do
           if PN.live[nid] == nil then break end
           local c0 = plr.Character
           if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
             pcall(function() Gather:FireServer("drop", true) end)
-            task.wait(0.35)
+            task.wait(0.3)
           end
           if type(gg.GatherHit) == "function" then
             pcall(gg.GatherHit, 3, dummy)
           else
             pcall(function() Gather:FireServer("hit", nid, 3) end)
           end
-          task.wait(0.19)
+          task.wait(0.035)
         end
         dummy:Destroy()
       else
