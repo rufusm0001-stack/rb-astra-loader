@@ -2327,13 +2327,19 @@ local function isTierTool(name)
   end
   return false
 end
+local function realBuilding(m)
+  if not m then return false end
+  if m:GetAttribute("Blueprint") == true then return false end
+  if m:GetAttribute("FinishedBy") == nil and m:GetAttribute("HP") == nil then return false end
+  return true
+end
 local function tpTo(prefix)
   local r = root()
   if not r then return nil end
   local folder = workspace:FindFirstChild("Buildings") or workspace
   local list = {}
   for _, m in ipairs(folder:GetDescendants()) do
-    if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
+    if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) and realBuilding(m) then
       local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
       if part then list[#list + 1] = { m = m, part = part, d = (part.Position - r.Position).Magnitude } end
     end
@@ -2638,7 +2644,7 @@ local function forgeList()
   local list = {}
   local folder = workspace:FindFirstChild("Buildings") or workspace
   for _, m in ipairs(folder:GetDescendants()) do
-    if m:IsA("Model") and string.find(string.lower(m.Name), "forge", 1, true) then
+    if m:IsA("Model") and string.find(string.lower(m.Name), "forge", 1, true) and realBuilding(m) then
       local pos = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
       if pos then
         local d = (pos.Position - r.Position).Magnitude
@@ -2673,7 +2679,7 @@ local function stationModel(prefix)
   local best, bestd = nil, 1e9
   local r = root()
   for _, m in ipairs(folder:GetDescendants()) do
-    if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) then
+    if m:IsA("Model") and string.find(string.lower(m.Name), prefix, 1, true) and realBuilding(m) then
       local pos = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
       if pos then
         local d = r and (pos.Position - r.Position).Magnitude or 0
