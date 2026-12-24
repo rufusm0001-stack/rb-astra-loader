@@ -118,10 +118,20 @@ local function travelTo(dest, speed)
     if attempt > 1 then
       local side = (attempt == 2) and 10 or -10
       destCur = dest + Vector3.new(side, 0, side * 0.6)
+      do
+        local rrL = hrp() or root()
+        if rrL then
+          pcall(function() rrL.CFrame = rrL.CFrame + Vector3.new(0, 6, 0) end)
+          pcall(function() rrL.AssemblyLinearVelocity = Vector3.zero end)
+          task.wait(0.08)
+        end
+      end
     end
     local n = 0
     local ok = true
     local hops = 0
+    local stuckN, liftN = 0, 0
+    local lastPos = (hrp() and hrp().Position) or Vector3.zero
     local tPrev = os.clock() - 0.016
     while n < 4000 do
       n = n + 1
@@ -201,6 +211,16 @@ local function travelTo(dest, speed)
           ok = false
           if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("travel: rubberband detected - rerouting") end
           break
+        end
+        local moved = (after.Position - lastPos).Magnitude
+        lastPos = after.Position
+        if moved < 0.03 then stuckN = stuckN + 1 else stuckN = 0 end
+        if stuckN >= 10 and liftN < 20 then
+          stuckN = 0; liftN = liftN + 1
+          local hp = after.Position + dir * 3 + Vector3.new(0, 5, 0)
+          pcall(function() after.CFrame = CFrame.lookAt(hp, hp + dir) end)
+          pcall(function() after.AssemblyLinearVelocity = Vector3.zero end)
+          task.wait(0.1)
         end
       end
     end
@@ -2237,10 +2257,20 @@ local function travelToPos(dest)
     if attempt > 1 then
       local side = (attempt == 2) and 10 or -10
       destCur = dest + Vector3.new(side, 0, side * 0.6)
+      do
+        local rrL = hrp() or root()
+        if rrL then
+          pcall(function() rrL.CFrame = rrL.CFrame + Vector3.new(0, 6, 0) end)
+          pcall(function() rrL.AssemblyLinearVelocity = Vector3.zero end)
+          task.wait(0.08)
+        end
+      end
     end
     local n = 0
     local ok = true
     local hops = 0
+    local stuckN, liftN = 0, 0
+    local lastPos = (root() and root().Position) or Vector3.zero
     local tPrev = os.clock() - 0.016
     while n < 4000 do
       n = n + 1
@@ -2320,6 +2350,16 @@ local function travelToPos(dest)
           ok = false
           if attempt == 1 and type(_G.RB.log) == "function" then _G.RB.log("gear travel: rubberband detected - rerouting") end
           break
+        end
+        local moved = (after.Position - lastPos).Magnitude
+        lastPos = after.Position
+        if moved < 0.03 then stuckN = stuckN + 1 else stuckN = 0 end
+        if stuckN >= 10 and liftN < 20 then
+          stuckN = 0; liftN = liftN + 1
+          local hp = after.Position + dir * 3 + Vector3.new(0, 5, 0)
+          pcall(function() after.CFrame = CFrame.lookAt(hp, hp + dir) end)
+          pcall(function() after.AssemblyLinearVelocity = Vector3.zero end)
+          task.wait(0.1)
         end
       end
     end
@@ -2521,6 +2561,7 @@ local function firePromptRaw(d)
   return true
 end
 local RAW_KIND = { Log = "tree", Stick = "tree", Stone = "rock", BigStone = "rock", Fiber = "fiber", IronOre = "ore", CopperOre = "ore", SteelOre = "ore", CrystalShard = "crystal" }
+local RAW_VARIANT = { IronOre = "iron", CopperOre = "copper", SteelOre = "steel" }
 local function pickLevel()
   local best = 0
   local function scan(cont)
@@ -2601,7 +2642,7 @@ end
 local function equipPickaxe()
   return equipToolKind("pickaxe")
 end
-local function nearestNode(kind)
+local function nearestNode(kind, wantVariant)
   local r = root()
   _G.RB_BAD_NODES = _G.RB_BAD_NODES or {}
   local bad = _G.RB_BAD_NODES
@@ -2609,7 +2650,7 @@ local function nearestNode(kind)
   local best, bestd = nil, 1e9
   local bestAny, bestAnyD = nil, 1e9
   for id, v in pairs(PN.live) do
-    if type(v) == "table" and v.node and v.node.kind == kind and not (bad[id] and bad[id] > nowT) then
+    if type(v) == "table" and v.node and v.node.kind == kind and not (bad[id] and bad[id] > nowT) and (not wantVariant or tostring(v.node.variant) == wantVariant) then
       if (kind ~= "crystal" and kind ~= "ore") or canMineNode(v) then
         local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
         if d < bestAnyD then bestAnyD, bestAny = d, v end
@@ -2639,8 +2680,16 @@ local function gatherRaw(name)
   end
   local kind = RAW_KIND[name]
   if not kind then return false end
+  local wantVariant = RAW_VARIANT[name]
+  if kind == "crystal" then
+    local _, lv = bestPickaxe()
+    if not lv or lv < 2 then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: need Iron Pickaxe for CrystalShard - crafting it first") end
+      ensureItem("IronPickaxe", 1)
+    end
+  end
   for nodeTry = 1, 3 do
-    local best = nearestNode(kind)
+    local best = nearestNode(kind, wantVariant)
     if not best then return false end
     local nid = best.node.id
     local npos = best.node.cf.Position
@@ -2680,7 +2729,7 @@ local function gatherRaw(name)
         local rp = root()
         if rp then
           for id2, v2 in pairs(PN.live) do
-            if v2 ~= best and type(v2) == "table" and v2.node and v2.node.kind == kind then
+            if v2 ~= best and type(v2) == "table" and v2.node and v2.node.kind == kind and (not wantVariant or tostring(v2.node.variant) == wantVariant) then
               if (kind ~= "crystal" and kind ~= "ore") or canMineNode(v2) then
                 local reach2 = 3
                 pcall(function() reach2 = PN.reach and PN.reach(v2.node) or reach2 end)
