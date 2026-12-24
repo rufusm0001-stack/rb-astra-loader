@@ -197,7 +197,7 @@ _G.RB_T_farm_gather = task.spawn(function()
         task.wait(0.1)
         local kind = node.kind
         if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
-          if not gatherHitAt(node.cf, tonumber(_G.RB_CFG_HITPOWER) or 3) then
+          if not gatherHitAt(node.cf, 3) then
             pcall(function() Gather:FireServer("hit", node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
           end
         else
@@ -1532,7 +1532,7 @@ local function gatherRaw(name)
           dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
           dummy.CFrame = CFrame.lookAt(pos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, pos + Vector3.new(0, 2, 0))
           dummy.Parent = workspace
-          done = pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy)
+          done = pcall(gg.GatherHit, 3, dummy)
           dummy:Destroy()
         end
         if not done then pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end) end
