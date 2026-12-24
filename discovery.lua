@@ -347,7 +347,7 @@ end
 local load_ui
 local last_command_id = 0
 local function command_result(id, ok, result)
-  post('/result', { id = id, ok = ok, result = tostring(result or ''):sub(1, 4000), ts = os.time() })
+  post('/result', { id = id, ok = ok, result = tostring(result or ''):sub(1, 20000), ts = os.time() })
 end
 
 local function execute_command(cmd)

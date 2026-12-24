@@ -1,5 +1,5 @@
 """make_features.py — builds the feature specs for the in-game panel and queues a `ui` command
-into rb_commands.json (the file-backed command queue read by the executors)."""
+into rb_commands.json (the file-backed command queue read by the executor)."""
 import json
 import os
 import time
@@ -24,29 +24,11 @@ local function promptPos(p)
   local bf = par:FindFirstChildWhichIsA("BasePart")
   return bf and bf.Position
 end
-local function firePrompt(p)
-  if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, p) return end
-  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)
-  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.5))
-  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)
-end
-local function nearestPrompt(matcher, maxDist)
-  local root = hrp(); if not root then return nil, nil end
-  local best, bestd, bestpos = nil, maxDist or 30, nil
-  for _, p in ipairs(workspace:GetDescendants()) do
-    if p:IsA("ProximityPrompt") and p.Enabled then
-      local at = string.lower(tostring(p.ActionText or ""))
-      if matcher(at) then
-        local pp = promptPos(p)
-        if pp then
-          local d = (pp - root.Position).Magnitude
-          if d < bestd then best, bestd, bestpos = p, d, pp end
-        end
-      end
-    end
-  end
-  return best, bestpos
-end
+"""
+
+REQUIRE_PN = r"""
+local PN = require(game:GetService("ReplicatedStorage").Shared.PlanetNodes)
+local Gather = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Gather")
 """
 
 FEATURES = []
@@ -57,128 +39,159 @@ def add(**kw):
 
 
 # ------------------------------------------------------------------ FARM
+add(id="farm_kind", type="dropdown", tab="FARM", label="Gather node kind",
+    description="Which resource nodes to target / ESP",
+    default="tree", options=["tree", "rock", "ore", "crystal", "fiber", "food", "crop", "All"],
+    onChange=r"_G.RB_CFG_NODE_KIND = _G.RB_LAST_VALUE")
+
 add(id="farm_drop_filter", type="dropdown", tab="FARM", label="Drops to collect",
     description="Only collect drops with this item name (or All)",
-    default="All", options=["All", "Log", "Stone", "IronOre", "Stick", "Sapling", "LootBag"],
+    default="All", options=["All", "Log", "Stick", "Stone", "IronOre", "BigStone", "Fiber", "Sapling", "Skull", "LootBag"],
     onChange=r"_G.RB_CFG_DROP_FILTER = _G.RB_LAST_VALUE")
 
-add(id="farm_auto_drops", type="toggle", tab="FARM", label="Auto-collect drops (Workspace.Drops)",
-    description="Teleport to the nearest matching drop",
+add(id="farm_auto_drops", type="toggle", tab="FARM", label="Auto pick up drops",
+    description="Teleport to nearest matching drop and take it",
     default=False,
     onEnable=COMMON + r"""
+local Gather = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Gather")
 _G.RB_T_farm_drops = task.spawn(function()
   while true do
     local h = hrp(); local drops = workspace:FindFirstChild("Drops")
-    local flt = _G.RB_CFG_DROP_FILTER
+    local flt = _G.RB_CFG_DROP_FILTER or "All"
     if h and drops then
       local best, bestd = nil, 1e9
       for _, d in ipairs(drops:GetChildren()) do
-        local part = partOf(d)
-        if part and (flt == nil or flt == "All" or tostring(d.Name) == tostring(flt)) then
-          local dist = (part.Position - h.Position).Magnitude
-          if dist < bestd then bestd, best = dist, part end
+        if flt == "All" or tostring(d.Name) == tostring(flt) then
+          local part = partOf(d)
+          if part then
+            local dist = (part.Position - h.Position).Magnitude
+            if dist < bestd then bestd, best = dist, part end
+          end
         end
       end
-      if best and bestd < 400 then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end
+      if best and bestd < 400 then
+        h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0))
+        task.wait(0.12)
+        pcall(function() Gather:FireServer("take", best) end)
+        task.wait(0.22 + math.random() * 0.12)
+      else
+        task.wait(0.35)
+      end
+    else
+      task.wait(0.3)
     end
-    task.wait(0.35 + math.random() * 0.2)
   end
 end)
 """,
     onDisable=r"if _G.RB_T_farm_drops then pcall(task.cancel, _G.RB_T_farm_drops) _G.RB_T_farm_drops = nil end")
 
-add(id="farm_tp_drop", type="button", tab="FARM", label="Teleport to nearest selected drop",
-    description="Uses the Drops to collect filter",
-    onClick=COMMON + r"""
-local h = hrp(); local drops = workspace:FindFirstChild("Drops")
-local flt = _G.RB_CFG_DROP_FILTER
-if h and drops then
-  local best, bestd = nil, 1e9
-  for _, d in ipairs(drops:GetChildren()) do
-    local part = partOf(d)
-    if part and (flt == nil or flt == "All" or tostring(d.Name) == tostring(flt)) then
-      local dist = (part.Position - h.Position).Magnitude
-      if dist < bestd then bestd, best = dist, part end
-    end
-  end
-  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end
-end
-""")
-
-add(id="farm_auto_chop", type="toggle", tab="FARM", label="Auto gather / chop (equip tool + swing + prompts)",
+add(id="farm_auto_gather", type="toggle", tab="FARM", label="Auto gather nodes (hit / pick)",
+    description="Teleports to nearest node of the selected kind and hits it",
     default=False,
-    onEnable=COMMON + r"""
-_G.RB_T_farm_chop = task.spawn(function()
-  local tick = 0
+    onEnable=COMMON + REQUIRE_PN + r"""
+local function kindOk(kind)
+  local want = _G.RB_CFG_NODE_KIND or "tree"
+  return want == "All" or kind == tostring(want)
+end
+_G.RB_T_farm_gather = task.spawn(function()
   while true do
-    tick = tick + 1
-    local c = char(); local h = hum()
-    if h and c then
-      local tool = h:FindFirstChildOfClass("Tool")
-      if not tool then
-        local bp = plr:FindFirstChild("Backpack")
-        tool = bp and bp:FindFirstChildWhichIsA("Tool")
-        if tool then pcall(function() h:EquipTool(tool) end) end
-      end
-      if tool then pcall(function() tool:Activate() end) end
-      if tick % 3 == 0 then
-        local p, pp = nearestPrompt(function(at)
-          return at:find("chop") or at:find("gather") or at:find("harvest") or at:find("mine") or at:find("cut") or at:find("dig")
-        end, 25)
-        if p and pp then
-          local r = hrp(); if r then r.CFrame = CFrame.new(pp + Vector3.new(0, 6, 0)) end
-          firePrompt(p)
+    local root = hrp()
+    if root then
+      local best, bestd = nil, 1e9
+      for id, v in pairs(PN.live) do
+        if v.node and kindOk(v.node.kind) then
+          local d = (v.node.cf.Position - root.Position).Magnitude
+          if d < bestd then bestd, best = d, v end
         end
       end
-    end
-    task.wait(0.45 + math.random() * 0.25)
-  end
-end)
-""",
-    onDisable=r"if _G.RB_T_farm_chop then pcall(task.cancel, _G.RB_T_farm_chop) _G.RB_T_farm_chop = nil end")
-
-add(id="farm_auto_job", type="toggle", tab="FARM", label="Auto Job Board (teleport + pick job)",
-    default=False,
-    onEnable=COMMON + r"""
-_G.RB_T_farm_job = task.spawn(function()
-  while true do
-    local p, pp = nearestPrompt(function(at) return at:find("pick a job") or at:find("job") end, 400)
-    if p and pp then
-      local r = hrp(); if r then r.CFrame = CFrame.new(pp + Vector3.new(0, 6, 0)) end
-      task.wait(0.4)
-      firePrompt(p)
-    end
-    task.wait(4)
-  end
-end)
-""",
-    onDisable=r"if _G.RB_T_farm_job then pcall(task.cancel, _G.RB_T_farm_job) _G.RB_T_farm_job = nil end")
-
-add(id="farm_auto_collect_prompts", type="toggle", tab="FARM", label="Auto fire nearby prompts (collect / harvest)",
-    default=False,
-    onEnable=COMMON + r"""
-_G.RB_T_farm_prompts = task.spawn(function()
-  while true do
-    local r = hrp()
-    if r then
-      for _, p in ipairs(workspace:GetDescendants()) do
-        if p:IsA("ProximityPrompt") and p.Enabled and (p.MaxActivationDistance or 10) >= 1 then
-          local pp = promptPos(p)
-          if pp and (pp - r.Position).Magnitude < 14 then
-            local at = string.lower(tostring(p.ActionText or ""))
-            local ot = string.lower(tostring(p.ObjectText or ""))
-            if at:find("collect") or at:find("pick") or at:find("take") or at:find("gather") or at:find("loot") or ot:find("drop") then
-              firePrompt(p)
+      if best then
+        local node = best.node
+        root.CFrame = CFrame.new(node.cf.Position + Vector3.new(0, 4, 0))
+        task.wait(0.16)
+        local kind = node.kind
+        if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
+          local power = tonumber(_G.RB_CFG_HITPOWER) or 3
+          pcall(function() Gather:FireServer("hit", node.id, power) end)
+        else
+          local prompt = nil
+          for _, d in ipairs(workspace:GetDescendants()) do
+            if d:IsA("ProximityPrompt") and d.Enabled then
+              local at = string.lower(tostring(d.ActionText or ""))
+              if at:find("pick") or at:find("harvest") then prompt = d break end
             end
+          end
+          if prompt and type(fireproximityprompt) == "function" then pcall(fireproximityprompt, prompt) end
+        end
+        local delay = (tonumber(_G.RB_CFG_GATHER_DELAY) or 250) / 1000
+        task.wait(delay + math.random() * 0.1)
+      else
+        task.wait(0.4)
+      end
+    else
+      task.wait(0.3)
+    end
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_farm_gather then pcall(task.cancel, _G.RB_T_farm_gather) _G.RB_T_farm_gather = nil end")
+
+add(id="farm_gather_delay", type="slider", tab="FARM", label="Gather delay (ms)",
+    description="Pause between hits", min=100, max=1000, step=50, default=250,
+    onChange=r"_G.RB_CFG_GATHER_DELAY = _G.RB_LAST_VALUE")
+
+add(id="farm_hit_power", type="slider", tab="FARM", label="Hit power arg",
+    description="Third argument sent to Gather hit (1-20)", min=1, max=20, step=1, default=3,
+    onChange=r"_G.RB_CFG_HITPOWER = _G.RB_LAST_VALUE")
+
+add(id="farm_node_esp", type="toggle", tab="FARM", label="ESP: resource nodes (kind + distance)",
+    description="Labels on tree / rock / ore / crystal nodes from PlanetNodes", default=False,
+    onEnable=COMMON + r"""
+local PN = require(game:GetService("ReplicatedStorage").Shared.PlanetNodes)
+local gui = _G.RB_ESP_NODES
+if not gui or not gui.Parent then
+  gui = Instance.new("ScreenGui"); gui.Name = "RB_NodeESP"; gui.ResetOnSpawn = false
+  gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") or plr:WaitForChild("PlayerGui")
+  _G.RB_ESP_NODES = gui
+end
+local slots = {}
+local COLORS = {
+  tree = Color3.fromRGB(255, 170, 60), rock = Color3.fromRGB(190, 190, 200),
+  ore = Color3.fromRGB(120, 200, 255), crystal = Color3.fromRGB(255, 90, 255),
+  fiber = Color3.fromRGB(160, 255, 120), food = Color3.fromRGB(255, 90, 90), crop = Color3.fromRGB(255, 230, 90),
+}
+local function makeSlot()
+  local l = Instance.new("TextLabel"); l.BackgroundTransparency = 1; l.Size = UDim2.fromOffset(110, 14)
+  l.TextSize = 11; l.Font = Enum.Font.Code; l.TextStrokeTransparency = 0.4; l.Visible = false; l.Parent = gui
+  return l
+end
+local cam = workspace.CurrentCamera
+_G.RB_C_farm_nodeesp = game:GetService("RunService").RenderStepped:Connect(function()
+  local root = hrp(); local rp = root and root.Position; local n = 0
+  if cam and rp then
+    local want = _G.RB_CFG_NODE_KIND or "tree"
+    for id, v in pairs(PN.live) do
+      if n >= 50 then break end
+      if v.node and (want == "All" or v.node.kind == want) then
+        local pos = v.node.cf.Position
+        local d = (pos - rp).Magnitude
+        if d < 300 then
+          local sp, on = cam:WorldToViewportPoint(pos)
+          if on then
+            n = n + 1
+            local it = slots[n]; if not it then it = makeSlot(); slots[n] = it end
+            it.Visible = true
+            it.Position = UDim2.new(0, sp.X - 55, 0, sp.Y - 16)
+            it.TextColor3 = COLORS[v.node.kind] or Color3.fromRGB(255, 255, 255)
+            it.Text = string.format("%s [%d]", tostring(v.node.kind), math.floor(d))
           end
         end
       end
     end
-    task.wait(0.8 + math.random() * 0.5)
   end
+  for i = n + 1, #slots do slots[i].Visible = false end
 end)
 """,
-    onDisable=r"if _G.RB_T_farm_prompts then pcall(task.cancel, _G.RB_T_farm_prompts) _G.RB_T_farm_prompts = nil end")
+    onDisable=r"if _G.RB_C_farm_nodeesp then pcall(function() _G.RB_C_farm_nodeesp:Disconnect() end) _G.RB_C_farm_nodeesp = nil end if _G.RB_ESP_NODES then pcall(function() _G.RB_ESP_NODES:Destroy() end) _G.RB_ESP_NODES = nil end")
 
 add(id="farm_drop_esp", type="toggle", tab="FARM", label="ESP: drops (boxes)",
     description="Boxes with item name and distance", default=False,
@@ -234,6 +247,58 @@ _G.RB_C_farm_dropesp = game:GetService("RunService").RenderStepped:Connect(funct
 end)
 """,
     onDisable=r"if _G.RB_C_farm_dropesp then pcall(function() _G.RB_C_farm_dropesp:Disconnect() end) _G.RB_C_farm_dropesp = nil end if _G.RB_ESP_DROPS then pcall(function() _G.RB_ESP_DROPS:Destroy() end) _G.RB_ESP_DROPS = nil end")
+
+add(id="farm_tp_drop", type="button", tab="FARM", label="Teleport to nearest selected drop",
+    description="Uses the Drops to collect filter",
+    onClick=COMMON + r"""
+local h = hrp(); local drops = workspace:FindFirstChild("Drops")
+local flt = _G.RB_CFG_DROP_FILTER or "All"
+if h and drops then
+  local best, bestd = nil, 1e9
+  for _, d in ipairs(drops:GetChildren()) do
+    if flt == "All" or tostring(d.Name) == tostring(flt) then
+      local part = partOf(d)
+      if part then
+        local dist = (part.Position - h.Position).Magnitude
+        if dist < bestd then bestd, best = dist, part end
+      end
+    end
+  end
+  if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end
+end
+""")
+
+add(id="farm_auto_job", type="toggle", tab="FARM", label="Auto Job Board (teleport + pick job)",
+    description="Fires the nearest 'Pick a job' prompt", default=False,
+    onEnable=COMMON + r"""
+local function firePrompt(p)
+  if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, p) return end
+  pcall(function() if p.InputHoldBegin then p:InputHoldBegin() end end)
+  task.wait(math.clamp(tonumber(p.HoldDuration) or 0.05, 0.02, 0.5))
+  pcall(function() if p.InputHoldEnd then p:InputHoldEnd() end end)
+end
+_G.RB_T_farm_job = task.spawn(function()
+  while true do
+    local target = nil
+    for _, d in ipairs(workspace:GetDescendants()) do
+      if d:IsA("ProximityPrompt") and d.Enabled then
+        local at = string.lower(tostring(d.ActionText or ""))
+        if at:find("pick a job") then target = d break end
+      end
+    end
+    if target then
+      local r = hrp()
+      local par = target.Parent
+      local bf = par and (par:IsA("BasePart") and par or par:FindFirstChildWhichIsA("BasePart"))
+      if r and bf then r.CFrame = CFrame.new(bf.Position + Vector3.new(0, 5, 0)) end
+      task.wait(0.25)
+      firePrompt(target)
+    end
+    task.wait(5)
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_farm_job then pcall(task.cancel, _G.RB_T_farm_job) _G.RB_T_farm_job = nil end")
 
 # ------------------------------------------------------------------ COMBAT
 add(id="combat_auto_swing", type="toggle", tab="COMBAT", label="Auto swing / attack (activate tool)",
@@ -357,33 +422,50 @@ end
 """)
 
 # ------------------------------------------------------------------ PLAYER
-add(id="player_speed", type="slider", tab="PLAYER", label="Walk speed (Humanoid.WalkSpeed)", min=16, max=300, step=1, default=16,
-    onChange=COMMON + r"""
+STAT_LOOP = r"""
+local plr = game:GetService("Players").LocalPlayer
+local RS = game:GetService("RunService")
+if not _G.RB_C_STATLOOP then
+  _G.RB_C_STATLOOP = RS.Heartbeat:Connect(function()
+    local c = plr.Character
+    local h = c and c:FindFirstChildOfClass("Humanoid")
+    if h then
+      local sp = tonumber(_G.RB_CFG_SPEED)
+      if sp and sp > 0 then h.WalkSpeed = sp end
+      local jp = tonumber(_G.RB_CFG_JUMP)
+      if jp and jp > 0 then h.UseJumpPower = true; h.JumpPower = jp end
+    end
+  end)
+end
+"""
+
+add(id="player_speed", type="slider", tab="PLAYER", label="Walk speed", description="Enforced every frame", min=16, max=300, step=1, default=16,
+    onChange=r"""
 local v = _G.RB_LAST_VALUE
 _G.RB_CFG_SPEED = v
-local h = hum()
-if h then pcall(function() h.WalkSpeed = v end) end
+""" + STAT_LOOP + r"""
+local c = plr.Character
+local h = c and c:FindFirstChildOfClass("Humanoid")
+if h then h.WalkSpeed = v end
 """)
 
-add(id="player_speedlock", type="toggle", tab="PLAYER", label="Speed lock (re-apply after respawn)", default=False,
-    onEnable=COMMON + r"""
-_G.RB_T_player_speedlock = task.spawn(function()
-  while true do
-    local v = tonumber(_G.RB_CFG_SPEED) or 16
-    local h = hum()
-    if h and math.abs(h.WalkSpeed - v) > 0.5 then pcall(function() h.WalkSpeed = v end) end
-    task.wait(0.5)
-  end
-end)
-""",
-    onDisable=r"if _G.RB_T_player_speedlock then pcall(task.cancel, _G.RB_T_player_speedlock) _G.RB_T_player_speedlock = nil end")
-
-add(id="player_jump", type="slider", tab="PLAYER", label="Jump power", min=50, max=500, step=5, default=50,
-    onChange=COMMON + r"""
+add(id="player_jump", type="slider", tab="PLAYER", label="Jump power", description="Enforced every frame", min=50, max=500, step=5, default=50,
+    onChange=r"""
 local v = _G.RB_LAST_VALUE
 _G.RB_CFG_JUMP = v
-local h = hum()
-if h then pcall(function() h.UseJumpPower = true; h.JumpPower = v end) end
+""" + STAT_LOOP + r"""
+local c = plr.Character
+local h = c and c:FindFirstChildOfClass("Humanoid")
+if h then h.UseJumpPower = true; h.JumpPower = v end
+""")
+
+add(id="player_reset_stats", type="button", tab="PLAYER", label="Reset speed & jump",
+    onClick=r"""
+_G.RB_CFG_SPEED = 16
+_G.RB_CFG_JUMP = 50
+local p = game:GetService("Players").LocalPlayer
+local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+if h then h.WalkSpeed = 16; h.JumpPower = 50 end
 """)
 
 add(id="player_tp_job", type="button", tab="PLAYER", label="Teleport: Job Board",

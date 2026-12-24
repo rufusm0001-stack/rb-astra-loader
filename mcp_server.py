@@ -332,8 +332,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True, "instances": len(payload.get("instances") or [])})
             elif self.path == "/events":
                 with open(EVENTS_FILE, "a", encoding="utf-8") as f:
-                    for ev in payload.get("events") or []:
-                        f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+                    if "events" in payload and isinstance(payload.get("events"), list):
+                        for ev in payload["events"]:
+                            f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+                    else:
+                        f.write(json.dumps(payload, ensure_ascii=False) + "\n")
                 self._json({"ok": True})
             elif self.path == "/result":
                 with open(RESULTS_FILE, "a", encoding="utf-8") as f:

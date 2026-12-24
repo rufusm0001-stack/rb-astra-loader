@@ -20,23 +20,23 @@ local Panel = {}
 local rgb, xy, pos = Color3.fromRGB, UDim2.fromOffset, UDim2.new
 local bold, normal = Enum.Font.GothamBold, Enum.Font.Gotham
 local themes = {
-    Dark = {
-        base = rgb(17,19,27), side = rgb(21,23,33), card = rgb(28,31,43),
-        field = rgb(36,40,55), hover = rgb(46,50,69), edge = rgb(55,60,79),
-        text = rgb(241,243,255), sub = rgb(164,171,195), accent = rgb(112,94,255),
-        tint = rgb(46,42,84), bright = rgb(174,165,255),
+    Ember = {
+        base = rgb(10,6,7), side = rgb(16,9,10), card = rgb(27,14,15),
+        field = rgb(42,20,20), hover = rgb(66,26,22), edge = rgb(92,38,30),
+        text = rgb(245,231,214), sub = rgb(178,142,128), accent = rgb(198,32,24),
+        tint = rgb(86,24,20), bright = rgb(255,146,58),
     },
-    Midnight = {
-        base = rgb(9,15,30), side = rgb(13,21,41), card = rgb(19,30,53),
-        field = rgb(28,42,70), hover = rgb(38,52,86), edge = rgb(46,63,96),
-        text = rgb(233,242,255), sub = rgb(154,177,210), accent = rgb(86,106,255),
-        tint = rgb(30,45,100), bright = rgb(155,178,255),
+    Blood = {
+        base = rgb(6,3,4), side = rgb(12,6,7), card = rgb(22,10,11),
+        field = rgb(38,16,17), hover = rgb(70,20,18), edge = rgb(110,36,28),
+        text = rgb(255,240,224), sub = rgb(170,130,118), accent = rgb(160,18,16),
+        tint = rgb(72,16,14), bright = rgb(255,96,44),
     },
-    Contrast = {
-        base = rgb(4,4,7), side = rgb(10,10,14), card = rgb(17,17,23),
-        field = rgb(31,31,42), hover = rgb(52,51,70), edge = rgb(97,96,119),
-        text = rgb(255,255,255), sub = rgb(215,215,231), accent = rgb(104,78,250),
-        tint = rgb(52,38,115), bright = rgb(201,190,255),
+    Ash = {
+        base = rgb(10,9,9), side = rgb(16,14,14), card = rgb(26,22,22),
+        field = rgb(38,32,32), hover = rgb(58,46,44), edge = rgb(90,70,64),
+        text = rgb(248,242,234), sub = rgb(170,158,148), accent = rgb(180,86,30),
+        tint = rgb(70,42,24), bright = rgb(255,182,84),
     },
 }
 local white = rgb(255,255,255)
@@ -82,7 +82,7 @@ function Panel.BuildGui(parent)
     })
     local api = {gui = gui}
     local pages, current, drag, popup = {}, nil, nil, nil
-    local palette, themeName = themes.Dark, "Dark"
+    local palette, themeName = themes.Ember, "Ember"
     local bindings, themeRows, logs = {}, {}, {}
     local compact, minimized, dead = false, false, false
     local W, H = 890, 584
@@ -227,18 +227,18 @@ function Panel.BuildGui(parent)
         TweenService:Create(glow,TweenInfo.new(3+k*.1,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
             {Position = xy(500-20*k,120-12*k)}):Play()
     end
-    for k=1,14 do
-        local dot = box(haze,"Dust",xy(210+(k*97)%650,90+(k*137)%440),xy(3,3),"bright",2)
-        dot.BackgroundTransparency = .65
+    for k=1,26 do
+        local dot = box(haze,"Dust",xy(210+(k*97)%650,90+(k*137)%440),xy(4,4),"bright",2)
+        dot.BackgroundTransparency = .45
         TweenService:Create(dot,TweenInfo.new(2+k%5,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
             {Position = dot.Position+xy(12,-36), BackgroundTransparency = .96}):Play()
     end
     local side = box(window,"Sidebar",xy(0,0),xy(204,H),"side",18)
     box(side,"Divider",xy(203,0),xy(1,H),"edge")
     local logo = box(side,"Emblem",xy(18,17),xy(36,36),"accent",11)
-    icon(logo,"layers",8,8,white)
-    label(side,"Vesper",xy(65,13),xy(130,26),19,"text",true)
-    label(side,"Control center",xy(65,37),xy(130,17),12,"sub")
+    label(logo,"🐉",xy(0,0),xy(36,36),24,"text",true,center)
+    label(side,"Dragonforge",xy(63,13),xy(130,26),17,"text",true)
+    label(side,"Order of the Crimson Flame",xy(63,37),xy(138,17),10,"sub")
     label(side,"WORKSPACE",xy(22,88),xy(160,18),11,"sub",true)
     local nav = scroll(side,xy(12,117),xy(182,397),5)
     local status = button(side,"Activity",xy(14,527),xy(175,40),"field",10)
@@ -300,7 +300,7 @@ function Panel.BuildGui(parent)
     end
     local function themeButtons(parentObj,x,y)
         local buttons = {}
-        for i,name in ipairs({"Dark","Midnight","Contrast"}) do
+        for i,name in ipairs({"Ember","Blood","Ash"}) do
             local b = button(parentObj,name,xy(x+(i-1)*86,y),xy(81,32),"field",9,function()
                 setTheme(name,true)
             end)
