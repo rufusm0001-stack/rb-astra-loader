@@ -188,6 +188,7 @@ local function travelTo(dest, speed)
   local lastT = os.clock()
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
+  local prevDescendY = nil
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -262,6 +263,11 @@ local function travelTo(dest, speed)
     local d = to.Magnitude
     if d <= 2 then
       if cur.Y > dest.Y + 1.0 then
+        if prevDescendY and cur.Y >= prevDescendY - 0.05 then
+          if type(_G.RB.log) == "function" then _G.RB.log("travel: descend clamped at Y=" .. string.format("%.0f", cur.Y) .. " (dest Y=" .. string.format("%.0f", dest.Y) .. ") - abort") end
+          return finish(false)
+        end
+        prevDescendY = cur.Y
         local ny = math.max(dest.Y, cur.Y - 40 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
@@ -2422,6 +2428,7 @@ local function travelToPos(dest, speed)
   local lastT = os.clock()
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
+  local prevDescendY = nil
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -2496,6 +2503,11 @@ local function travelToPos(dest, speed)
     local d = to.Magnitude
     if d <= 2 then
       if cur.Y > dest.Y + 1.0 then
+        if prevDescendY and cur.Y >= prevDescendY - 0.05 then
+          if type(_G.RB.log) == "function" then _G.RB.log("travel: descend clamped at Y=" .. string.format("%.0f", cur.Y) .. " (dest Y=" .. string.format("%.0f", dest.Y) .. ") - abort") end
+          return finish(false)
+        end
+        prevDescendY = cur.Y
         local ny = math.max(dest.Y, cur.Y - 40 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
