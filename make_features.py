@@ -98,6 +98,13 @@ local function travelTo(dest, speed)
   local r0 = hrp()
   if not r0 or not dest then return false end
   do
+    local hh = hum()
+    if hh and hh.MaxHealth > 0 and (hh.Health / hh.MaxHealth) < 0.3 then
+      if type(_G.RB.log) == "function" then _G.RB.log("travel: low HP - movement cancelled") end
+      return false
+    end
+  end
+  do
     local rz = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z)
     if rz.Magnitude <= 25 then
       local g0 = groundYAt(r0.Position.X, r0.Position.Z, r0.Position.Y) or (r0.Position.Y - 3)
@@ -2284,6 +2291,13 @@ local function travelToPos(dest)
   local r0 = root()
   if not r0 or not dest then return false end
   do
+    local hh = hum()
+    if hh and hh.MaxHealth > 0 and (hh.Health / hh.MaxHealth) < 0.3 then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: low HP - movement cancelled") end
+      return false
+    end
+  end
+  do
     local rz = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z)
     if rz.Magnitude <= 25 then
       local g0 = groundYAt(r0.Position.X, r0.Position.Z, r0.Position.Y) or (r0.Position.Y - 3)
@@ -2550,6 +2564,13 @@ end
 tpTo = function(prefix)
   local r = root()
   if not r then return nil end
+  do
+    local hh = hum()
+    if hh and hh.MaxHealth > 0 and (hh.Health / hh.MaxHealth) < 0.3 then
+      if type(_G.RB.log) == "function" then _G.RB.log("gear: low HP - movement cancelled") end
+      return nil
+    end
+  end
   local folder = workspace:FindFirstChild("Buildings") or workspace
   local list = {}
   for _, m in ipairs(folder:GetDescendants()) do
@@ -3359,6 +3380,14 @@ local function gearMain()
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
   local passes, lastDone = 0, -1
   while true do
+    do
+      local ch = plr.Character
+      local hh = ch and ch:FindFirstChildOfClass("Humanoid")
+      if hh and hh.MaxHealth > 0 and (hh.Health / hh.MaxHealth) < 0.35 then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear auto: PAUSED low HP (" .. math.floor(hh.Health) .. "/" .. math.floor(hh.MaxHealth) .. ") - eat/heal first") end
+        break
+      end
+    end
     local curT = tierKey()
     if curT ~= t then
       t = curT; passes = 0; lastDone = -1
