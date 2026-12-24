@@ -190,7 +190,7 @@ local function travelTo(dest, speed)
     local nowT = os.clock()
     local dt = math.clamp(nowT - lastT, 0.001, 0.5)
     lastT = nowT
-    if nowT - lastDbg > 2 and type(_G.RB.log) == "function" then
+    if nowT - lastDbg > 10 and type(_G.RB.log) == "function" then
       lastDbg = nowT
       local fd = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z).Magnitude
       _G.RB.log(("TRAVELDBG cur=(%.0f,%.0f,%.0f) dest=(%.0f,%.0f,%.0f) fd=%.1f cruise=%.0f dt=%.3f"):format(cur.X, cur.Y, cur.Z, dest.X, dest.Y, dest.Z, fd, cruiseY, dt))
@@ -244,25 +244,25 @@ local function travelTo(dest, speed)
       end
       return finish(false)
     end
-    if cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
-      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
-    else
-      local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
-      local d = to.Magnitude
-      if d > 2 then
-        local dir = to / d
-        local sp = 110
-        if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
-        local step = math.min(d, sp * dt)
-        local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
-        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
-      elseif cur.Y > dest.Y + 1.0 then
+    local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
+    local d = to.Magnitude
+    if d <= 2 then
+      if cur.Y > dest.Y + 1.0 then
         local ny = math.max(dest.Y, cur.Y - 250 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
       end
+    elseif cur.Y < cruiseY - 0.5 then
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
+      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+    else
+      local dir = to / d
+      local sp = 110
+      if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
+      local step = math.min(d, sp * dt)
+      local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
+      pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     end
     pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
     task.wait()
@@ -2407,7 +2407,7 @@ local function travelToPos(dest, speed)
     local nowT = os.clock()
     local dt = math.clamp(nowT - lastT, 0.001, 0.5)
     lastT = nowT
-    if nowT - lastDbg > 2 and type(_G.RB.log) == "function" then
+    if nowT - lastDbg > 10 and type(_G.RB.log) == "function" then
       lastDbg = nowT
       local fd = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z).Magnitude
       _G.RB.log(("TRAVELDBG cur=(%.0f,%.0f,%.0f) dest=(%.0f,%.0f,%.0f) fd=%.1f cruise=%.0f dt=%.3f"):format(cur.X, cur.Y, cur.Z, dest.X, dest.Y, dest.Z, fd, cruiseY, dt))
@@ -2461,25 +2461,25 @@ local function travelToPos(dest, speed)
       end
       return finish(false)
     end
-    if cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
-      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
-    else
-      local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
-      local d = to.Magnitude
-      if d > 2 then
-        local dir = to / d
-        local sp = 110
-        if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
-        local step = math.min(d, sp * dt)
-        local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
-        pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
-      elseif cur.Y > dest.Y + 1.0 then
+    local to = Vector3.new(dest.X - cur.X, 0, dest.Z - cur.Z)
+    local d = to.Magnitude
+    if d <= 2 then
+      if cur.Y > dest.Y + 1.0 then
         local ny = math.max(dest.Y, cur.Y - 250 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
       end
+    elseif cur.Y < cruiseY - 0.5 then
+      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
+      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
+    else
+      local dir = to / d
+      local sp = 110
+      if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
+      local step = math.min(d, sp * dt)
+      local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
+      pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     end
     pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
     task.wait()
