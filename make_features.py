@@ -191,6 +191,39 @@ local function kindOk(kind)
   local want = _G.RB_CFG_NODE_KIND or "All"
   return want == "All" or kind == tostring(want)
 end
+local function isCarryDrop(d)
+  local nm = tostring(d.Name)
+  local def = PN.Items and PN.Items[nm]
+  if def and def.carry then return true end
+  local l = string.lower(nm)
+  return string.find(l, "big") ~= nil or l == "log" or string.find(l, "boulder") ~= nil
+end
+local function nodeExtent(v)
+  local maxr = 0
+  if type(v) == "table" and v.parts and v.node then
+    for _, e in ipairs(v.parts) do
+      local p = e.part or e
+      if typeof(p) == "Instance" and p:IsA("BasePart") then
+        local rel = p.Position - v.node.cf.Position
+        local r = math.sqrt(rel.X * rel.X + rel.Z * rel.Z) + math.max(p.Size.X, p.Size.Z) * 0.5
+        if r > maxr then maxr = r end
+      end
+    end
+  end
+  return maxr
+end
+local function instantTake(part)
+  if not part or not part.Parent then return false end
+  pcall(function() Gather:FireServer("take", part) end)
+  task.wait(0.08)
+  if part.Parent then
+    local rr = hrp()
+    if rr then travelTo(part.Position + Vector3.new(0, 3, 0)) end
+    pcall(function() Gather:FireServer("take", part) end)
+    task.wait(0.16)
+  end
+  return not part.Parent
+end
 local function waitCollect(pos, timeout)
   if _G.RB_CFG_GATHER_PICKUP == false then return 0 end
   local deadline = os.clock() + (timeout or 7)
@@ -203,18 +236,19 @@ local function waitCollect(pos, timeout)
     local target, bestd = nil, 1e9
     if drops then
       for _, d in ipairs(drops:GetChildren()) do
-        local part = partOf(d)
-        if part and (part.Position - pos).Magnitude < 90 then
-          local dd = (part.Position - root.Position).Magnitude
-          if dd < bestd then bestd, target = dd, part end
+        if not isCarryDrop(d) then
+          local part = partOf(d)
+          if part and (part.Position - pos).Magnitude < 90 then
+            local dd = (part.Position - root.Position).Magnitude
+            if dd < bestd then bestd, target = dd, part end
+          end
         end
       end
     end
     if target then
-      travelTo(target.Position + Vector3.new(0, 3, 0))
-      pcall(function() Gather:FireServer("take", target) end)
+      instantTake(target)
       taken = taken + 1
-      task.wait(0.24)
+      task.wait(0.12)
       idleStart = nil
     else
       if not idleStart then idleStart = os.clock() end
@@ -232,12 +266,13 @@ local function collectNear(root, radius, maxN)
   local n = 0
   for _, d in ipairs(drops:GetChildren()) do
     if n >= (maxN or 3) then break end
-    local part = partOf(d)
-    if part and (part.Position - root.Position).Magnitude < (radius or 90) then
-      travelTo(part.Position + Vector3.new(0, 3, 0))
-      pcall(function() Gather:FireServer("take", part) end)
-      task.wait(0.12)
-      n = n + 1
+    if not isCarryDrop(d) then
+      local part = partOf(d)
+      if part and (part.Position - root.Position).Magnitude < (radius or 90) then
+        instantTake(part)
+        task.wait(0.1)
+        n = n + 1
+      end
     end
   end
   return n
@@ -280,17 +315,27 @@ _G.RB_T_farm_gather = task.spawn(function()
         end
         local reach = 3
         pcall(function() reach = PN.reach and PN.reach(node) or reach end)
+        local ext = nodeExtent(best)
         local standDist = 2.4
         if kind == "rock" or kind == "ore" then
-          standDist = math.clamp((reach or 9) * 0.75, 6, 8)
+          standDist = math.clamp(ext + 2.5, 6, 14)
+        elseif kind == "crystal" then
+          standDist = math.clamp(ext + 2.0, 3.0, 8)
         elseif kind == "fiber" or kind == "food" or kind == "crop" or kind == "bush" then
           standDist = math.clamp((reach or 4) - 1.0, 2.5, 5)
         end
         local stand = pos + node.cf.LookVector * standDist
         stand = Vector3.new(stand.X, pos.Y + 3, stand.Z)
-        if not travelTo(stand) then travelTo(Vector3.new(pos.X, pos.Y + 3, pos.Z)) end
-        lastId, lastPos = node.id, pos
         local rr = hrp()
+        local dH = 999
+        if rr then
+          dH = Vector3.new(stand.X - rr.Position.X, 0, stand.Z - rr.Position.Z).Magnitude
+        end
+        if dH > 2.6 then
+          if not travelTo(stand) then travelTo(Vector3.new(pos.X, pos.Y + 3, pos.Z)) end
+        end
+        lastId, lastPos = node.id, pos
+        rr = hrp()
         if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, pos) end) end
         task.wait(0.08)
         if kind == "tree" or kind == "crystal" then
@@ -439,6 +484,148 @@ if h and drops then
   if best then h.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0)) end
 end
 """)
+
+sect("FARM", "Food")
+add(id="eat_threshold", type="slider", tab="FARM", label="Auto eat / food hunger threshold",
+    description="Eat or gather food when Hunger is at or below this", min=5, max=80, step=5, default=35,
+    onChange=r"_G.RB_CFG_EAT_THRESHOLD = _G.RB_LAST_VALUE")
+
+add(id="auto_eat", type="toggle", tab="FARM", label="Auto eat (best food in inventory when hungry)",
+    description="Eats highest-food item in inventory (Cooked Meat 18, Roasted 15, Trail Food 20, etc.) when Hunger <= threshold", default=False,
+    onEnable=COMMON + REQUIRE_PN + r"""
+local function hungerNow()
+  local ch = char()
+  return tonumber(ch and ch:GetAttribute("Hunger")) or tonumber(plr:GetAttribute("Hunger")) or 100
+end
+_G.RB_T_auto_eat = task.spawn(function()
+  while true do
+    local ch = char()
+    if ch then
+      local hunger = hungerNow()
+      local th = tonumber(_G.RB_CFG_EAT_THRESHOLD) or 35
+      if hunger <= th then
+        if ch:GetAttribute("Carrying") then
+          pcall(function() Gather:FireServer("drop", true) end)
+          task.wait(0.35)
+        end
+        local bestKey, bestFood = nil, 0
+        if type(_G.RB_INV) == "table" then
+          for _, e in ipairs(_G.RB_INV) do
+            if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then
+              local def = PN.Items and PN.Items[e.key]
+              local fv = def and tonumber(def.food) or 0
+              if fv > bestFood then bestFood, bestKey = fv, e.key end
+            end
+          end
+        end
+        if bestKey then
+          pcall(function() Gather:FireServer("hold", bestKey) end)
+          task.wait(0.12)
+          pcall(function() Gather:FireServer("eat", bestKey) end)
+          if type(_G.RB.log) == "function" then _G.RB.log("auto eat: " .. tostring(bestKey) .. " (hunger " .. math.floor(hunger) .. ")") end
+          task.wait(1.05)
+        else
+          task.wait(0.8)
+        end
+      else
+        task.wait(0.8)
+      end
+    else
+      task.wait(0.7)
+    end
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_auto_eat then pcall(task.cancel, _G.RB_T_auto_eat) _G.RB_T_auto_eat = nil end")
+
+add(id="auto_food", type="toggle", tab="FARM", label="Auto food (harvest berries/mushrooms/crops when hungry & none in bag)",
+    description="When Hunger <= threshold and no food in inventory: goes to nearest food/bush/crop node, fires the harvest prompt and takes the drops", default=False,
+    onEnable=COMMON + REQUIRE_PN + r"""
+local function hungerNow()
+  local ch = char()
+  return tonumber(ch and ch:GetAttribute("Hunger")) or tonumber(plr:GetAttribute("Hunger")) or 100
+end
+local function hasFoodInInv()
+  if type(_G.RB_INV) ~= "table" then return false end
+  for _, e in ipairs(_G.RB_INV) do
+    if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then
+      local def = PN.Items and PN.Items[e.key]
+      if def and tonumber(def.food) then return true end
+    end
+  end
+  return false
+end
+_G.RB_T_auto_food = task.spawn(function()
+  while true do
+    local root = hrp()
+    if root then
+      local th = tonumber(_G.RB_CFG_EAT_THRESHOLD) or 35
+      if hungerNow() <= th + 5 and not hasFoodInInv() then
+        local best, bestd = nil, 1e9
+        for id, v in pairs(PN.live) do
+          if type(v) == "table" and v.node then
+            local k = v.node.kind
+            if k == "food" or k == "bush" or k == "crop" then
+              local d = (v.node.cf.Position - root.Position).Magnitude
+              if d < bestd then bestd, best = d, v end
+            end
+          end
+        end
+        if best then
+          local npos = best.node.cf.Position
+          local rr = hrp()
+          local dH = rr and Vector3.new(npos.X - rr.Position.X, 0, npos.Z - rr.Position.Z).Magnitude or 999
+          if dH > 3.2 then travelTo(Vector3.new(npos.X, npos.Y + 3, npos.Z)) end
+          local bestP, bestPD = nil, 16
+          for _, d in ipairs(workspace:GetDescendants()) do
+            if d:IsA("ProximityPrompt") and d.Enabled then
+              local at = string.lower(tostring(d.ActionText or ""))
+              if (at:find("pick") or at:find("harvest") or at:find("reed")) and not at:find("job") then
+                local pp = promptPos(d)
+                if pp then
+                  local pd = (pp - npos).Magnitude
+                  if pd < bestPD then bestPD, bestP = pd, d end
+                end
+              end
+            end
+          end
+          if bestP then
+            local pp = promptPos(bestP)
+            if pp then
+              local rr2 = hrp()
+              local dH2 = rr2 and Vector3.new(pp.X - rr2.Position.X, 0, pp.Z - rr2.Position.Z).Magnitude or 999
+              if dH2 > 2.6 then travelTo(Vector3.new(pp.X, pp.Y + 3, pp.Z)) end
+            end
+            firePrompt(bestP)
+            task.wait(0.4)
+            local drops = workspace:FindFirstChild("Drops")
+            if drops then
+              for _, d in ipairs(drops:GetChildren()) do
+                local part = partOf(d)
+                if part and (part.Position - npos).Magnitude < 40 then
+                  pcall(function() Gather:FireServer("take", part) end)
+                  task.wait(0.06)
+                end
+              end
+            end
+            task.wait(0.5)
+            if type(_G.RB.log) == "function" then _G.RB.log("auto food: harvested " .. tostring(best.node.kind)) end
+          else
+            task.wait(1.0)
+          end
+        else
+          task.wait(1.2)
+        end
+      else
+        task.wait(0.9)
+      end
+    else
+      task.wait(0.8)
+    end
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_auto_food then pcall(task.cancel, _G.RB_T_auto_food) _G.RB_T_auto_food = nil end")
 
 sect("FARM", "Overlay")
 add(id="farm_checklist", type="toggle", tab="FARM", label="Farm checklist overlay (top-left)",
@@ -1890,35 +2077,77 @@ local function tpTo(prefix)
     end
   end
 end
-local function firePromptMatch(pat)
-  for _, d in ipairs(workspace:GetDescendants()) do
-    if d:IsA("ProximityPrompt") and d.Enabled and string.find(string.lower(tostring(d.ActionText or "")), pat, 1, true) then
-      local par = d.Parent
-      local pp = par and (par:IsA("BasePart") and par.Position or (par.FindFirstChildWhichIsA and par:FindFirstChildWhichIsA(par, "BasePart") and par:FindFirstChildWhichIsA(par, "BasePart").Position))
-      local r = root()
-      if pp and r then travelToPos(pp + Vector3.new(0, 4, 0)) end
-      if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, d) else
-        pcall(function() if d.InputHoldBegin then d:InputHoldBegin() end end)
-        task.wait(math.clamp(tonumber(d.HoldDuration) or 0.05, 0.02, 0.4))
-        pcall(function() if d.InputHoldEnd then d:InputHoldEnd() end end)
+local function gpPos(d)
+  local par = d.Parent
+  if not par then return nil end
+  if par:IsA("BasePart") then return par.Position end
+  local bp = par:FindFirstChildWhichIsA("BasePart")
+  return bp and bp.Position
+end
+local function nodeExtentV(v)
+  local maxr = 0
+  if type(v) == "table" and v.parts and v.node then
+    for _, e in ipairs(v.parts) do
+      local p = e.part or e
+      if typeof(p) == "Instance" and p:IsA("BasePart") then
+        local rel = p.Position - v.node.cf.Position
+        local r = math.sqrt(rel.X * rel.X + rel.Z * rel.Z) + math.max(p.Size.X, p.Size.Z) * 0.5
+        if r > maxr then maxr = r end
       end
-      return true
     end
   end
-  return false
+  return maxr
+end
+local function isCarryDrop(d)
+  local nm = tostring(d.Name)
+  local def = PN.Items and PN.Items[nm]
+  if def and def.carry then return true end
+  local l = string.lower(nm)
+  return string.find(l, "big") ~= nil or l == "log" or string.find(l, "boulder") ~= nil
+end
+local function instantTakeG(part)
+  if not part or not part.Parent then return false end
+  pcall(function() Gather:FireServer("take", part) end)
+  task.wait(0.1)
+  if part.Parent then
+    local rr = root()
+    if rr then travelToPos(part.Position + Vector3.new(0, 3, 0)) end
+    pcall(function() Gather:FireServer("take", part) end)
+    task.wait(0.18)
+  end
+  return not part.Parent
+end
+local function firePromptRaw(d)
+  if not d then return false end
+  if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, d) else
+    pcall(function() if d.InputHoldBegin then d:InputHoldBegin() end end)
+    task.wait(math.clamp(tonumber(d.HoldDuration) or 0.05, 0.02, 0.4))
+    pcall(function() if d.InputHoldEnd then d:InputHoldEnd() end end)
+  end
+  return true
 end
 local RAW_KIND = { Log = "tree", Stick = "tree", Stone = "rock", BigStone = "rock", Fiber = "fiber", IronOre = "ore", CopperOre = "ore", SteelOre = "ore", CrystalShard = "crystal" }
+local function nearestNode(kind)
+  local r = root()
+  local best, bestd = nil, 1e9
+  for id, v in pairs(PN.live) do
+    if type(v) == "table" and v.node and v.node.kind == kind then
+      local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
+      if d < bestd then bestd, best = d, v end
+    end
+  end
+  return best
+end
 local function gatherRaw(name)
+  local want = string.lower(tostring(name))
   local drops = workspace:FindFirstChild("Drops")
   if drops then
     for _, d in ipairs(drops:GetChildren()) do
-      if string.find(string.lower(tostring(d.Name)), string.lower(name), 1, true) then
+      if not isCarryDrop(d) and string.lower(tostring(d.Name)) == want then
         local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
-        local r = root()
-        if part and r then
-          travelToPos(part.Position + Vector3.new(0, 3, 0))
-          pcall(function() Gather:FireServer("take", part) end)
-          task.wait(0.25)
+        if part then
+          instantTakeG(part)
+          task.wait(0.15)
           return true
         end
       end
@@ -1926,44 +2155,64 @@ local function gatherRaw(name)
   end
   local kind = RAW_KIND[name]
   if kind then
-    local r = root()
-    local best, bestd = nil, 1e9
-    for id, v in pairs(PN.live) do
-      if v.node and v.node.kind == kind then
-        local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
-        if d < bestd then bestd, best = d, v end
-      end
-    end
-    if best and r then
-      local off2 = 2.6
-      if kind == "rock" or kind == "ore" then off2 = 6.0
-      elseif kind == "crystal" then off2 = 4.0 end
-      local st2 = best.node.cf.Position + best.node.cf.LookVector * off2
-      travelToPos(Vector3.new(st2.X, best.node.cf.Position.Y + 3, st2.Z))
+    local best = nearestNode(kind)
+    if best then
+      local npos = best.node.cf.Position
+      local ext = nodeExtentV(best)
+      local standDist = 2.4
+      if kind == "rock" or kind == "ore" then standDist = math.clamp(ext + 2.5, 6, 14)
+      elseif kind == "crystal" then standDist = math.clamp(ext + 2.0, 3.0, 8)
+      elseif kind == "fiber" or kind == "food" or kind == "crop" or kind == "bush" then standDist = 3.0 end
+      local stand = npos + best.node.cf.LookVector * standDist
+      stand = Vector3.new(stand.X, npos.Y + 3, stand.Z)
+      local rr0 = root()
+      local dH = 999
+      if rr0 then dH = Vector3.new(stand.X - rr0.Position.X, 0, stand.Z - rr0.Position.Z).Magnitude end
+      if dH > 2.6 then travelToPos(stand) end
+      local rr = root()
+      if rr then pcall(function() rr.CFrame = CFrame.lookAt(rr.Position, npos) end) end
       task.wait(0.1)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
         local c0 = plr.Character
         if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
           pcall(function() Gather:FireServer("drop", true) end)
-          task.wait(0.45)
+          task.wait(0.4)
         end
         local gg = _G
         if type(getrenv) == "function" then local ok, env = pcall(getrenv); if ok and type(env) == "table" and type(env._G) == "table" then gg = env._G end end
         local done = false
         if type(gg.GatherHit) == "function" then
-          local pos = best.node.cf.Position
           local dummy = Instance.new("Part")
           dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
-          dummy.CFrame = CFrame.lookAt(pos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, pos + Vector3.new(0, 2, 0))
+          dummy.CFrame = CFrame.lookAt(npos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, npos + Vector3.new(0, 2, 0))
           dummy.Parent = workspace
           done = pcall(gg.GatherHit, 3, dummy)
           dummy:Destroy()
         end
-        if not done then pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end) end
+        if not done then pcall(function() Gather:FireServer("hit", best.node.id, 3) end) end
       else
-        firePromptMatch("pick berries")
-        firePromptMatch("pick up")
-        firePromptMatch("harvest")
+        local bestP, bestPD = nil, 15
+        for _, d in ipairs(workspace:GetDescendants()) do
+          if d:IsA("ProximityPrompt") and d.Enabled then
+            local at = string.lower(tostring(d.ActionText or ""))
+            if (at:find("pick up") or at:find("pick berries") or at:find("harvest") or at:find("reed")) and not at:find("job") then
+              local pp = gpPos(d)
+              if pp then
+                local pd = (pp - npos).Magnitude
+                if pd < bestPD then bestPD, bestP = pd, d end
+              end
+            end
+          end
+        end
+        if bestP then
+          local pp = gpPos(bestP)
+          if pp then
+            local rr2 = root()
+            local dH2 = rr2 and Vector3.new(pp.X - rr2.Position.X, 0, pp.Z - rr2.Position.Z).Magnitude or 999
+            if dH2 > 2.6 then travelToPos(Vector3.new(pp.X, pp.Y + 3, pp.Z)) end
+          end
+          firePromptRaw(bestP)
+        end
       end
       task.wait(0.4)
       return true
@@ -1972,6 +2221,78 @@ local function gatherRaw(name)
   return false
 end
 local INGOT_ORE = { CopperIngot = "CopperOre", IronIngot = "IronOre", SteelIngot = "SteelOre" }
+local function forgePrompts()
+  local r = root()
+  if not r then return nil end
+  local bestM, bestD = nil, 1e9
+  local folder = workspace:FindFirstChild("Buildings") or workspace
+  for _, m in ipairs(folder:GetDescendants()) do
+    if m:IsA("Model") and string.find(string.lower(m.Name), "forge", 1, true) then
+      local pos = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+      if pos then
+        local d = (pos.Position - r.Position).Magnitude
+        if d < bestD then bestD, bestM = d, m end
+      end
+    end
+  end
+  if not bestM then return nil end
+  local smeltP, hammerP
+  for _, d in ipairs(bestM:GetDescendants()) do
+    if d:IsA("ProximityPrompt") then
+      local at = string.lower(tostring(d.ActionText or ""))
+      if at == "smelt" then smeltP = d elseif at == "hammer" then hammerP = d end
+    end
+  end
+  return bestM, smeltP, hammerP
+end
+local function standAtPrompt(d, back)
+  local r = root()
+  local pp = d and gpPos(d)
+  if not r or not pp then return false end
+  local flat = Vector3.new(r.Position.X - pp.X, 0, r.Position.Z - pp.Z)
+  if flat.Magnitude < 0.2 then flat = Vector3.new(1, 0, 0) end
+  flat = flat.Unit
+  local st = pp - flat * (back or 4)
+  local dH = Vector3.new(st.X - r.Position.X, 0, st.Z - r.Position.Z).Magnitude
+  if dH > 3 then travelToPos(Vector3.new(st.X, pp.Y + 3, st.Z)) end
+  return true
+end
+local function smeltIngot(oreKey, ingotKey)
+  local model, smeltP, hammerP = forgePrompts()
+  if not model then
+    if type(_G.RB.log) == "function" then _G.RB.log("gear: no forge found for " .. tostring(ingotKey)) end
+    return false
+  end
+  -- select the ore so the smelt prompt accepts it
+  pcall(function() Gather:FireServer("hold", oreKey) end)
+  task.wait(0.15)
+  if smeltP then
+    standAtPrompt(smeltP, 4)
+    task.wait(0.15)
+    firePromptRaw(smeltP)
+    if type(_G.RB.log) == "function" then _G.RB.log("gear: smelt " .. tostring(oreKey) .. " fired (" .. model.Name .. ")") end
+    task.wait(2.6)
+  end
+  if (invCount(ingotKey) or 0) > 0 then return true end
+  if hammerP then
+    standAtPrompt(hammerP, 3.5)
+    task.wait(0.15)
+    local hitsNeeded = 8
+    pcall(function()
+      local BP = require(RS.Shared:WaitForChild("BuildPlans"))
+      if BP and BP.FORGE and tonumber(BP.FORGE.hits) then hitsNeeded = tonumber(BP.FORGE.hits) end
+    end)
+    for i = 1, hitsNeeded + 8 do
+      firePromptRaw(hammerP)
+      task.wait(0.42)
+      if (invCount(ingotKey) or 0) > 0 then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear: smelted " .. tostring(ingotKey)) end
+        return true
+      end
+    end
+  end
+  return (invCount(ingotKey) or 0) > 0
+end
 local ensureItem
 ensureItem = function(key, depth)
   depth = depth or 0
@@ -1979,12 +2300,14 @@ ensureItem = function(key, depth)
   local def = defs[key] or {}
   if hasItem(key) then return true end
   if INGOT_ORE[key] then
-    for _ = 1, 3 do gatherRaw(INGOT_ORE[key]) task.wait(0.1) end
-    tpTo("forge")
-    firePromptMatch("smelt")
-    task.wait(0.7)
-    firePromptMatch("hammer")
-    task.wait(0.5)
+    local ore = INGOT_ORE[key]
+    for attempt = 1, 3 do
+      if (invCount(key) or 0) > 0 or hasItem(key) then return true end
+      if (invCount(ore) or 0) <= 0 then gatherRaw(ore); task.wait(0.25) end
+      if (invCount(ore) or 0) <= 0 then gatherRaw(ore); task.wait(0.25) end
+      if smeltIngot(ore, key) then return true end
+      task.wait(0.3)
+    end
     return hasItem(key)
   end
   if def.cost then
