@@ -440,18 +440,50 @@ _G.RB_T_farm_gather = task.spawn(function()
           dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
           dummy.CFrame = CFrame.lookAt(pos + Vector3.new(0, 2, 0) + node.cf.LookVector * 1.5, pos + Vector3.new(0, 2, 0))
           dummy.Parent = workspace
+          local targets = { { node = node } }
+          local rp = hrp()
+          if rp then
+            for id2, v2 in pairs(PN.live) do
+              if type(v2) == "table" and v2.node and v2.node.id ~= node.id and kindOk(v2.node.kind) then
+                local k2 = v2.node.kind
+                if k2 == "tree" or k2 == "crystal" or k2 == "rock" or k2 == "ore" then
+                  local okSkip = false
+                  if k2 == "crystal" or k2 == "ore" then
+                    local need = 0
+                    pcall(function() need = PN.mineNeed and PN.mineNeed(v2.node) or 0 end)
+                    if (tonumber(need) or 0) > 0 then okSkip = true end
+                  end
+                  if not okSkip then
+                    local reach2 = 3
+                    pcall(function() reach2 = PN.reach and PN.reach(v2.node) or reach2 end)
+                    if (v2.node.cf.Position - rp.Position).Magnitude <= (tonumber(reach2) or 3) + 4 then targets[#targets + 1] = v2 end
+                  end
+                end
+              end
+            end
+          end
+          if #targets > 1 and type(_G.RB.log) == "function" then _G.RB.log("gather: multi-hit " .. tostring(#targets)) end
           for hitN = 1, 60 do
-            if PN.live[node.id] == nil then break end
-            local ch2 = char()
-            if ch2 and (tonumber(ch2:GetAttribute("Carrying")) or 0) > 0 then
-              pcall(function() Gather:FireServer("drop", true) end)
-              task.wait(0.3)
+            local anyAlive = false
+            for _, tgt in ipairs(targets) do
+              local nd = tgt.node
+              if PN.live[nd.id] ~= nil then
+                anyAlive = true
+                local ch2 = char()
+                if ch2 and (tonumber(ch2:GetAttribute("Carrying")) or 0) > 0 then
+                  pcall(function() Gather:FireServer("drop", true) end)
+                  task.wait(0.3)
+                end
+                local tp2 = nd.cf.Position
+                dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + nd.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
+                if gg and type(gg.GatherHit) == "function" then
+                  pcall(gg.GatherHit, 3, dummy)
+                else
+                  pcall(function() Gather:FireServer("hit", nd.id, 3) end)
+                end
+              end
             end
-            if gg and type(gg.GatherHit) == "function" then
-              pcall(gg.GatherHit, 3, dummy)
-            else
-              pcall(function() Gather:FireServer("hit", node.id, 3) end)
-            end
+            if not anyAlive then break end
             task.wait(0.035)
           end
           dummy:Destroy()
@@ -827,20 +859,29 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
   local lines = {}
   local pool = {}
   for k, v in pairs(counts) do pool[k] = v end
-  local agg, rows = {}, {}
-  local function consume(mat, qty, depth)
+  local roots, nodeMap = {}, {}
+  local function addNode(parent, mat, depth, short)
+    local key = (parent and parent.key or "root") .. ">" .. mat
+    local n = nodeMap[key]
+    if not n then
+      n = { mat = mat, depth = depth, left = 0, children = {}, key = key }
+      nodeMap[key] = n
+      if parent then table.insert(parent.children, n) else table.insert(roots, n) end
+    end
+    n.left = n.left + short
+    return n
+  end
+  local function consume(mat, qty, depth, parent)
     if qty <= 0 then return end
     local have = pool[mat] or 0
     local use = math.min(have, qty)
     pool[mat] = have - use
     local short = qty - use
     if short <= 0 then return end
-    local key = tostring(depth) .. "|" .. mat
-    if not agg[key] then agg[key] = { mat = mat, depth = depth, left = 0 }; rows[#rows + 1] = agg[key] end
-    agg[key].left = agg[key].left + short
+    local node = addNode(parent, mat, depth, short)
     local d = defs[mat]
     if d and type(d.cost) == "table" and depth < 4 then
-      for _, c in ipairs(d.cost) do consume(tostring(c[1]), (tonumber(c[2]) or 1) * short, depth + 1) end
+      for _, c in ipairs(d.cost) do consume(tostring(c[1]), (tonumber(c[2]) or 1) * short, depth + 1, node) end
     end
   end
   local haveCount, totalCount = 0, 0
@@ -855,14 +896,20 @@ _G.RB_C_farmchk = game:GetService("RunService").Heartbeat:Connect(function()
     else
       itemLines[#itemLines + 1] = '<font color="#6E6E78">○</font> <font color="#B9B9C2">' .. name .. '</font>'
       if defs[key] and type(defs[key].cost) == "table" then
-        for _, c in ipairs(defs[key].cost) do consume(tostring(c[1]), tonumber(c[2]) or 1, 0) end
+        for _, c in ipairs(defs[key].cost) do consume(tostring(c[1]), tonumber(c[2]) or 1, 0, nil) end
       end
     end
   end
-  table.sort(rows, function(a, b)
-    if a.depth ~= b.depth then return a.depth < b.depth end
-    return a.left > b.left
-  end)
+  local flat = {}
+  local function flatten(list, depth)
+    table.sort(list, function(a, b) return a.left > b.left end)
+    for _, n in ipairs(list) do
+      flat[#flat + 1] = { mat = n.mat, depth = depth, left = n.left }
+      if #n.children > 0 then flatten(n.children, depth + 1) end
+    end
+  end
+  flatten(roots, 0)
+  local rows = flat
   lines[#lines + 1] = '<font color="#FFAA4A"><b>ITEMS</b></font>  <font color="#8C8C96">' .. haveCount .. '/' .. totalCount .. '</font>'
   for _, l in ipairs(itemLines) do lines[#lines + 1] = l end
   lines[#lines + 1] = ""
@@ -2454,9 +2501,12 @@ local function gatherRaw(name)
     local nid = best.node.id
     local npos = best.node.cf.Position
     local ext = nodeExtentV(best)
+    local reachN = 3
+    pcall(function() reachN = PN.reach and PN.reach(best.node) or reachN end)
+    reachN = tonumber(reachN) or 3
     local standDist = 2.4
-    if kind == "rock" or kind == "ore" then standDist = math.clamp(ext + 2.5, 6, 14)
-    elseif kind == "crystal" then standDist = math.clamp(ext + 2.0, 3.0, 8)
+    if kind == "rock" or kind == "ore" then standDist = math.clamp(ext + 2.5, 6, math.min(14, reachN + 4))
+    elseif kind == "crystal" then standDist = math.clamp(ext + 2.0, 3.0, math.min(8, reachN + 4))
     elseif kind == "fiber" or kind == "food" or kind == "crop" or kind == "bush" then standDist = 3.0 end
     local stand = npos + best.node.cf.LookVector * standDist
     stand = Vector3.new(stand.X, npos.Y + 3, stand.Z)
@@ -2481,18 +2531,41 @@ local function gatherRaw(name)
         dummy.Size = Vector3.new(0.5, 0.5, 0.5); dummy.Transparency = 1; dummy.CanCollide = false; dummy.Anchored = true
         dummy.CFrame = CFrame.lookAt(npos + Vector3.new(0, 2, 0) + best.node.cf.LookVector * 1.5, npos + Vector3.new(0, 2, 0))
         dummy.Parent = workspace
+        local targets = { best }
+        local rp = root()
+        if rp then
+          for id2, v2 in pairs(PN.live) do
+            if v2 ~= best and type(v2) == "table" and v2.node and v2.node.kind == kind then
+              if (kind ~= "crystal" and kind ~= "ore") or canMineNode(v2) then
+                local reach2 = 3
+                pcall(function() reach2 = PN.reach and PN.reach(v2.node) or reach2 end)
+                if (v2.node.cf.Position - rp.Position).Magnitude <= (tonumber(reach2) or 3) + 4 then targets[#targets + 1] = v2 end
+              end
+            end
+          end
+        end
+        if #targets > 1 and type(_G.RB.log) == "function" then _G.RB.log("gear: multi-hit " .. tostring(#targets) .. " " .. kind .. " nodes") end
         for hitN = 1, 60 do
-          if PN.live[nid] == nil then break end
-          local c0 = plr.Character
-          if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
-            pcall(function() Gather:FireServer("drop", true) end)
-            task.wait(0.3)
+          local anyAlive = false
+          for _, tgt in ipairs(targets) do
+            local tid = tgt.node.id
+            if PN.live[tid] ~= nil then
+              anyAlive = true
+              local c0 = plr.Character
+              if c0 and (tonumber(c0:GetAttribute("Carrying")) or 0) > 0 then
+                pcall(function() Gather:FireServer("drop", true) end)
+                task.wait(0.3)
+              end
+              local tp2 = tgt.node.cf.Position
+              dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + tgt.node.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
+              if type(gg.GatherHit) == "function" then
+                pcall(gg.GatherHit, 3, dummy)
+              else
+                pcall(function() Gather:FireServer("hit", tid, 3) end)
+              end
+            end
           end
-          if type(gg.GatherHit) == "function" then
-            pcall(gg.GatherHit, 3, dummy)
-          else
-            pcall(function() Gather:FireServer("hit", nid, 3) end)
-          end
+          if not anyAlive then break end
           task.wait(0.035)
         end
         dummy:Destroy()
