@@ -159,11 +159,13 @@ local function travelTo(dest, speed)
     return ok
   end
   r0.Anchored = true
-  local spd = 45
-  local maxRise = 30
+  local spd = 110
+  local maxRise = 45
   local lastClimbLog = 0
   local tPrev = os.clock() - 0.016
   local tStart = os.clock()
+  local hhStart = hum()
+  local hpStart = hhStart and hhStart.Health or nil
   for n = 1, 6000 do
     local rr = hrp()
     if not rr then return false end
@@ -175,6 +177,63 @@ local function travelTo(dest, speed)
     local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
     tPrev = tNow
     if os.clock() - tStart > 50 then return finish(false) end
+    do
+      local hhN = hum()
+      if hpStart and hhN and hhN.MaxHealth > 0 then
+        if hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45 then
+          if type(_G.RB.log) == "function" then _G.RB.log("travel: ATTACKED - escaping to Town Hall") end
+          _G.RB_ATTACKED = os.clock()
+          _G.RB_ABORT = true
+          local thPos = nil
+          local ths = workspace:FindFirstChild("TownHalls")
+          if ths then
+            for _, m in ipairs(ths:GetDescendants()) do
+              if m:IsA("Model") then
+                local bp = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+                if bp then thPos = bp.Position break end
+              elseif m:IsA("BasePart") then thPos = m.Position break end
+            end
+          end
+          local safeY = math.max(cur.Y, thPos and thPos.Y or cur.Y) + 80
+          local tE = os.clock()
+          while os.clock() - tE < 8 do
+            local re = hrp()
+            if not re then break end
+            if re.Position.Y >= safeY then break end
+            local p = re.Position
+            local ny = math.min(safeY, p.Y + 60 * 0.05)
+            pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
+            task.wait(0.05)
+          end
+          if thPos then
+            local tE2 = os.clock()
+            while os.clock() - tE2 < 12 do
+              local re = hrp()
+              if not re then break end
+              local p = re.Position
+              local fl = Vector3.new(thPos.X - p.X, 0, thPos.Z - p.Z)
+              if fl.Magnitude < 4 then break end
+              local d2 = fl.Unit
+              local np2 = p + d2 * math.min(fl.Magnitude, 110 * 0.05)
+              pcall(function() re.CFrame = CFrame.new(np2) * (re.CFrame - re.CFrame.Position) end)
+              task.wait(0.05)
+            end
+            local tE3 = os.clock()
+            local tgtY = thPos.Y + 8
+            while os.clock() - tE3 < 10 do
+              local re = hrp()
+              if not re then break end
+              local p = re.Position
+              if p.Y <= tgtY + 0.5 then break end
+              local ny = math.max(tgtY, p.Y - 45 * 0.05)
+              pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
+              task.wait(0.05)
+            end
+          end
+          return finish(false)
+        end
+      end
+    end
     if d < 1.8 then
       if cur.Y > dest.Y + 1.2 then
         local ny = math.max(dest.Y, cur.Y - maxRise * dtStep)
@@ -185,8 +244,10 @@ local function travelTo(dest, speed)
         return finish(true)
       end
     else
+      local gcur = groundYAt(cur.X, cur.Z, cur.Y)
+      local grounded = gcur and (cur.Y - (gcur + 3) <= 5)
       local sp = spd
-      if d < 12 then sp = 28 end
+      if d < 10 then sp = 28 elseif d < 30 then sp = 45 elseif not grounded then sp = 70 end
       local stepLen = math.min(d, sp * dtStep)
       local dir = flat / d
       local np = cur + dir * stepLen
@@ -2300,11 +2361,13 @@ local function travelToPos(dest)
     return ok
   end
   r0.Anchored = true
-  local spd = 45
-  local maxRise = 30
+  local spd = 110
+  local maxRise = 45
   local lastClimbLog = 0
   local tPrev = os.clock() - 0.016
   local tStart = os.clock()
+  local hhStart = hum()
+  local hpStart = hhStart and hhStart.Health or nil
   for n = 1, 6000 do
     local rr = root()
     if not rr then return false end
@@ -2316,6 +2379,63 @@ local function travelToPos(dest)
     local dtStep = math.clamp(tNow - tPrev, 0.008, 0.05)
     tPrev = tNow
     if os.clock() - tStart > 50 then return finish(false) end
+    do
+      local hhN = hum()
+      if hpStart and hhN and hhN.MaxHealth > 0 then
+        if hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45 then
+          if type(_G.RB.log) == "function" then _G.RB.log("gear travel: ATTACKED - escaping to Town Hall") end
+          _G.RB_ATTACKED = os.clock()
+          _G.RB_ABORT = true
+          local thPos = nil
+          local ths = workspace:FindFirstChild("TownHalls")
+          if ths then
+            for _, m in ipairs(ths:GetDescendants()) do
+              if m:IsA("Model") then
+                local bp = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+                if bp then thPos = bp.Position break end
+              elseif m:IsA("BasePart") then thPos = m.Position break end
+            end
+          end
+          local safeY = math.max(cur.Y, thPos and thPos.Y or cur.Y) + 80
+          local tE = os.clock()
+          while os.clock() - tE < 8 do
+            local re = root()
+            if not re then break end
+            if re.Position.Y >= safeY then break end
+            local p = re.Position
+            local ny = math.min(safeY, p.Y + 60 * 0.05)
+            pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
+            task.wait(0.05)
+          end
+          if thPos then
+            local tE2 = os.clock()
+            while os.clock() - tE2 < 12 do
+              local re = root()
+              if not re then break end
+              local p = re.Position
+              local fl = Vector3.new(thPos.X - p.X, 0, thPos.Z - p.Z)
+              if fl.Magnitude < 4 then break end
+              local d2 = fl.Unit
+              local np2 = p + d2 * math.min(fl.Magnitude, 110 * 0.05)
+              pcall(function() re.CFrame = CFrame.new(np2) * (re.CFrame - re.CFrame.Position) end)
+              task.wait(0.05)
+            end
+            local tE3 = os.clock()
+            local tgtY = thPos.Y + 8
+            while os.clock() - tE3 < 10 do
+              local re = root()
+              if not re then break end
+              local p = re.Position
+              if p.Y <= tgtY + 0.5 then break end
+              local ny = math.max(tgtY, p.Y - 45 * 0.05)
+              pcall(function() re.CFrame = CFrame.new(p.X, ny, p.Z) * (re.CFrame - re.CFrame.Position) end)
+              task.wait(0.05)
+            end
+          end
+          return finish(false)
+        end
+      end
+    end
     if d < 1.8 then
       if cur.Y > dest.Y + 1.2 then
         local ny = math.max(dest.Y, cur.Y - maxRise * dtStep)
@@ -2326,8 +2446,10 @@ local function travelToPos(dest)
         return finish(true)
       end
     else
+      local gcur = groundYAt(cur.X, cur.Z, cur.Y)
+      local grounded = gcur and (cur.Y - (gcur + 3) <= 5)
       local sp = spd
-      if d < 12 then sp = 28 end
+      if d < 10 then sp = 28 elseif d < 30 then sp = 45 elseif not grounded then sp = 70 end
       local stepLen = math.min(d, sp * dtStep)
       local dir = flat / d
       local np = cur + dir * stepLen
@@ -2416,32 +2538,50 @@ local function hasItem(key)
   return false
 end
 local tpTo
+local stationUpgradeInfo
 local function upgradeStation(station)
-  local r = root()
-  if not r then return false end
-  tpTo(station)
-  local best, bestd = nil, 80
-  for _, d in ipairs(workspace:GetDescendants()) do
-    if d:IsA("ProximityPrompt") and d.Enabled and string.lower(tostring(d.ActionText or "")):find("upgrade to lv") then
-      local par = d.Parent
-      local pp = par and (par:IsA("BasePart") and par.Position or (par.FindFirstChildWhichIsA and par:FindFirstChildWhichIsA(par, "BasePart") and par:FindFirstChildWhichIsA(par, "BasePart").Position))
-      if pp then
-        local dist = (pp - r.Position).Magnitude
-        if dist < bestd then bestd, best = dist, d end
+  local info = stationUpgradeInfo and stationUpgradeInfo(station)
+  local model = info and info.model
+  if not model then return false end
+  local prompt = nil
+  for _, d in ipairs(model:GetDescendants()) do
+    if d:IsA("ProximityPrompt") and d.Enabled and string.lower(tostring(d.ActionText or "")):find("upgrade to lv") then prompt = d break end
+  end
+  if not prompt then
+    local m2 = tpTo(station)
+    if m2 then
+      model = m2
+      for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("ProximityPrompt") and d.Enabled and string.lower(tostring(d.ActionText or "")):find("upgrade to lv") then prompt = d break end
       end
     end
   end
-  if best then
-    _G.RB_UPGRADE_NEEDS = tostring(best.ObjectText or "")
-    if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, best) else
-      pcall(function() if best.InputHoldBegin then best:InputHoldBegin() end end)
-      task.wait(math.clamp(tonumber(best.HoldDuration) or 0.05, 0.02, 0.4))
-      pcall(function() if best.InputHoldEnd then best:InputHoldEnd() end end)
-    end
-    task.wait(2.0)
-    return true
+  if not prompt then return false end
+  local par = prompt.Parent
+  local pp = nil
+  if par then
+    if par:IsA("BasePart") then pp = par.Position
+    elseif par:IsA("Attachment") then pp = par.WorldPosition
+    else local bp = par:FindFirstChildWhichIsA("BasePart"); pp = bp and bp.Position end
   end
-  return false
+  local rr = root()
+  if pp and rr then
+    local flat = Vector3.new(rr.Position.X - pp.X, 0, rr.Position.Z - pp.Z)
+    if flat.Magnitude < 0.2 then flat = Vector3.new(1, 0, 0) end
+    flat = flat.Unit
+    local st = pp - flat * 4
+    local dH = Vector3.new(st.X - rr.Position.X, 0, st.Z - rr.Position.Z).Magnitude
+    if dH > 3 or (rr.Position - pp).Magnitude > 16 then travelToPos(Vector3.new(st.X, pp.Y + 3, st.Z)) end
+  end
+  task.wait(0.2)
+  _G.RB_UPGRADE_NEEDS = tostring(prompt.ObjectText or "")
+  if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, prompt) else
+    pcall(function() if prompt.InputHoldBegin then prompt:InputHoldBegin() end end)
+    task.wait(math.clamp(tonumber(prompt.HoldDuration) or 0.05, 0.02, 0.4))
+    pcall(function() if prompt.InputHoldEnd then prompt:InputHoldEnd() end end)
+  end
+  task.wait(2.2)
+  return true
 end
 local function tierNames(t)
   local names = {}
@@ -2541,8 +2681,46 @@ local function firePromptRaw(d)
   end
   return true
 end
+local function depositHeld()
+  local c = plr.Character
+  if not c or (tonumber(c:GetAttribute("Carrying")) or 0) <= 0 then return false end
+  local CS = game:GetService("CollectionService")
+  local r = root()
+  local best, bd = nil, 1e9
+  for _, p in ipairs(CS:GetTagged("DepositPrompt")) do
+    if p.Enabled then
+      local par = p.Parent
+      local pos = nil
+      if par and par:IsA("Attachment") then pos = par.WorldPosition
+      elseif par and par:IsA("BasePart") then pos = par.Position
+      else
+        local md = par and par:FindFirstAncestorWhichIsA("Model")
+        if md then local bp = md.PrimaryPart or md:FindFirstChildWhichIsA("BasePart"); if bp then pos = bp.Position end end
+      end
+      if pos and r then
+        local d = (pos - r.Position).Magnitude
+        if d < bd then bd, best = d, p end
+      end
+    end
+  end
+  if not best then return false end
+  local par = best.Parent
+  local pos = nil
+  if par and par:IsA("Attachment") then pos = par.WorldPosition elseif par and par:IsA("BasePart") then pos = par.Position end
+  if not pos then return false end
+  travelToPos(Vector3.new(pos.X, pos.Y + 4, pos.Z))
+  task.wait(0.15)
+  for _ = 1, 6 do
+    local c2 = plr.Character
+    if not c2 or (tonumber(c2:GetAttribute("Carrying")) or 0) <= 0 then return true end
+    firePromptRaw(best)
+    task.wait(0.35)
+  end
+  local c3 = plr.Character
+  return c3 ~= nil and (tonumber(c3:GetAttribute("Carrying")) or 0) <= 0
+end
 local RAW_KIND = { Log = "tree", Stick = "tree", Stone = "rock", BigStone = "rock", Fiber = "fiber", IronOre = "ore", CopperOre = "ore", SteelOre = "ore", CrystalShard = "crystal" }
-local RAW_VARIANT = { IronOre = "iron", CopperOre = "copper", SteelOre = "steel" }
+local RAW_VARIANT = { IronOre = "iron", CopperOre = "copper", SteelOre = "steel", BigStone = "big" }
 local function pickLevel()
   local best = 0
   local function scan(cont)
@@ -2605,11 +2783,18 @@ local function equipToolKind(kind)
   local key = bestToolKey(kind)
   if not key then return nil end
   local c = plr.Character
-  if c and tostring(c:GetAttribute("Held") or "") ~= key then
-    pcall(function() Gather:FireServer("hold", key) end)
-    task.wait(0.15)
+  if c and (tonumber(c:GetAttribute("Carrying")) or 0) > 0 then
+    pcall(function() Gather:FireServer("drop", true) end)
+    task.wait(0.25)
   end
-  return key
+  for attempt = 1, 4 do
+    pcall(function() Gather:FireServer("hold", key) end)
+    task.wait(0.18)
+    c = plr.Character
+    if c and tostring(c:GetAttribute("Held") or "") == key then return key end
+  end
+  if type(_G.RB.log) == "function" then _G.RB.log("gear: could not select tool " .. tostring(key)) end
+  return nil
 end
 local function bestPickaxe()
   local key = bestToolKey("pickaxe")
@@ -2642,7 +2827,7 @@ local function nearestNode(kind, wantVariant)
   local best, bestd = nil, 1e9
   local bestAny, bestAnyD = nil, 1e9
   for id, v in pairs(PN.live) do
-    if type(v) == "table" and v.node and v.node.kind == kind and not (bad[id] and bad[id] > nowT) and (not wantVariant or tostring(v.node.variant) == wantVariant) then
+    if type(v) == "table" and v.node and v.node.kind == kind and not (bad[id] and bad[id] > nowT) and (not wantVariant or tostring(v.node.variant) == wantVariant or (wantVariant == "big" and v.node.big == true)) then
       if (kind ~= "crystal" and kind ~= "ore") or canMineNode(v) then
         local d = r and (v.node.cf.Position - r.Position).Magnitude or 0
         if d < bestAnyD then bestAnyD, bestAny = d, v end
@@ -2657,9 +2842,31 @@ end
 local function itemNorm(s) return string.lower(tostring(s or "")):gsub("%s+", "") end
 local function gatherRaw(name)
   local want = itemNorm(name)
+  local carryWant = (PN.Items and PN.Items[name] and PN.Items[name].carry) == true
   local rr = root()
   local drops = workspace:FindFirstChild("Drops")
   if drops and rr then
+    if carryWant then
+      for _, d in ipairs(drops:GetChildren()) do
+        if isCarryDrop(d) and itemNorm(d.Name) == want then
+          local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
+          if part then
+            if (part.Position - rr.Position).Magnitude > 12 then travelToPos(part.Position + Vector3.new(0, 3, 0)) end
+            pcall(function() Gather:FireServer("take", part) end)
+            task.wait(0.25)
+            local cc = plr.Character
+            if cc then
+              local carN = tonumber(cc:GetAttribute("Carrying")) or 0
+              local cmax = tonumber(cc:GetAttribute("CarryMax")) or 2
+              if carN > 0 then
+                if carN >= cmax then depositHeld() end
+                return true
+              end
+            end
+          end
+        end
+      end
+    end
     for _, d in ipairs(drops:GetChildren()) do
       if not isCarryDrop(d) and itemNorm(d.Name) == want then
         local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
@@ -2815,7 +3022,24 @@ local function gatherRaw(name)
         local took = 0
         if dr then
           for _, d in ipairs(dr:GetChildren()) do
-            if not isCarryDrop(d) and itemNorm(d.Name) == want then
+            if isCarryDrop(d) and carryWant and itemNorm(d.Name) == want then
+              local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
+              if part and (part.Position - npos).Magnitude < 60 then
+                local rn = root()
+                if rn and (part.Position - rn.Position).Magnitude > 12 then travelToPos(part.Position + Vector3.new(0, 3, 0)) end
+                pcall(function() Gather:FireServer("take", part) end)
+                task.wait(0.25)
+                local cc = plr.Character
+                if cc then
+                  local carN = tonumber(cc:GetAttribute("Carrying")) or 0
+                  if carN > 0 then
+                    local cmax = tonumber(cc:GetAttribute("CarryMax")) or 2
+                    if carN >= cmax then depositHeld() end
+                    got = true; break
+                  end
+                end
+              end
+            elseif not isCarryDrop(d) and itemNorm(d.Name) == want then
               local part = d:IsA("BasePart") and d or (d:IsA("Model") and (d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")))
               if part and (part.Position - npos).Magnitude < 60 then
                 instantTakeG(part)
@@ -2892,6 +3116,47 @@ local function stationModel(prefix)
     end
   end
   return best
+end
+local function parseUpgradeNeeds(text)
+  local list = {}
+  local map = {}
+  if PN.Items then
+    for k, v in pairs(PN.Items) do
+      if type(v) == "table" and v.name then map[itemNorm(v.name)] = k end
+    end
+  end
+  for seg in string.gmatch(tostring(text or ""), "[^,]+") do
+    local qty, nm = string.match(seg, "^%s*(%d+)%s+(.+)$")
+    if qty and nm then
+      local key = map[itemNorm(nm)] or (nm:gsub("%s+", ""))
+      list[#list + 1] = { key = key, qty = tonumber(qty) or 1 }
+    end
+  end
+  return list
+end
+stationUpgradeInfo = function(station)
+  local r = root()
+  local folder = workspace:FindFirstChild("Buildings") or workspace
+  local bestM, bestD = nil, 1e9
+  for _, m in ipairs(folder:GetDescendants()) do
+    if m:IsA("Model") and string.find(string.lower(m.Name), station, 1, true) and realBuilding(m) then
+      local pos = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+      if pos then
+        local d = r and (pos.Position - r.Position).Magnitude or 0
+        if d < bestD then bestD, bestM = d, m end
+      end
+    end
+  end
+  if not bestM then return nil end
+  local lv = tonumber(bestM:GetAttribute("Level")) or 1
+  local text = nil
+  for _, d in ipairs(bestM:GetDescendants()) do
+    if d:IsA("ProximityPrompt") then
+      local at = string.lower(tostring(d.ActionText or ""))
+      if at:find("upgrade to lv") then text = tostring(d.ObjectText or "") break end
+    end
+  end
+  return { level = lv, needsText = text, needs = parseUpgradeNeeds(text), model = bestM }
 end
 local HOT_FOR = { CopperOre = "HotCopperOre", IronOre = "HotIronOre", SteelOre = "HotSteel", CopperIngot = "HotCopperOre", IronIngot = "HotIronOre", SteelIngot = "HotSteel" }
 local function waitPromptEnabled(pr, holdKey, tries)
@@ -3372,11 +3637,106 @@ local function directTierNeeds(tk)
   end
   return need
 end
+local function ensureHotbar()
+  local entries = {}
+  if type(_G.RB_INV) == "table" then
+    for _, e in ipairs(_G.RB_INV) do
+      if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then entries[#entries + 1] = tostring(e.key) end
+    end
+  end
+  if #entries == 0 then return end
+  local bestP = bestToolKey("pickaxe")
+  local bestA = bestToolKey("axe")
+  local obsolete = {}
+  for _, k in ipairs(entries) do
+    local scP = toolScore(k, "pickaxe")
+    if scP > 0 and bestP and k ~= bestP and scP < toolScore(bestP, "pickaxe") then obsolete[k] = true end
+    local scA = toolScore(k, "axe")
+    if scA > 0 and bestA and k ~= bestA and scA < toolScore(bestA, "axe") then obsolete[k] = true end
+  end
+  for k, _ in pairs(obsolete) do
+    for _ = 1, 2 do
+      pcall(function() Gather:FireServer("hold", k) end)
+      task.wait(0.25)
+      local c = plr.Character
+      if c and tostring(c:GetAttribute("Held") or "") == k then
+        pcall(function() Gather:FireServer("dropKey") end)
+        task.wait(0.4)
+        break
+      end
+    end
+  end
+  local order = {}
+  local seen = {}
+  local function add(k) if k and not seen[k] then seen[k] = true; order[#order + 1] = k end end
+  add(bestP); add(bestA)
+  local fresh = {}
+  if type(_G.RB_INV) == "table" then
+    for _, e in ipairs(_G.RB_INV) do
+      if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 then fresh[#fresh + 1] = tostring(e.key) end
+    end
+  end
+  for _, k in ipairs(fresh) do if not obsolete[k] then add(k) end end
+  if #order > 0 then
+    local same = (#fresh == #order)
+    if same then for i = 1, #order do if fresh[i] ~= order[i] then same = false break end end end
+    if not same then pcall(function() Gather:FireServer("order", order) end); task.wait(0.25) end
+  end
+end
+local function autoUpgradeStation(station, targetLv)
+  for up = 1, 4 do
+    local info = stationUpgradeInfo(station)
+    if not info then return false end
+    if info.level >= targetLv then return true end
+    if #info.needs == 0 then
+      if type(_G.RB.log) == "function" then _G.RB.log(station .. ": no upgrade needs parsed (" .. tostring(info.needsText) .. ")") end
+      return false
+    end
+    if type(_G.RB.log) == "function" then _G.RB.log(("%s Lv %d/%d needs: %s"):format(station, info.level, targetLv, tostring(info.needsText))) end
+    for _, need in ipairs(info.needs) do
+      local key, qty = need.key, need.qty
+      if key == "Log" or key == "BigStone" then
+        local doneN, guard = 0, 0
+        while doneN < qty and guard < qty * 4 + 8 do
+          guard = guard + 1
+          local cc = plr.Character
+          if cc and (tonumber(cc:GetAttribute("Carrying")) or 0) > 0 then
+            local cmax = tonumber(cc:GetAttribute("CarryMax")) or 2
+            if (tonumber(cc:GetAttribute("Carrying")) or 0) >= cmax then depositHeld() end
+          end
+          if gatherRaw(key) then doneN = doneN + 1 end
+          task.wait(0.1)
+        end
+        depositHeld()
+        if type(_G.RB.log) == "function" then _G.RB.log(("%s deposit %s %d/%d"):format(station, key, doneN, qty)) end
+      else
+        ensureItem(key, 0, qty)
+        if type(_G.RB.log) == "function" then _G.RB.log(("%s mat %s %d/%d"):format(station, key, tostring(invCount(key) or 0), qty)) end
+      end
+    end
+    upgradeStation(station)
+    local info2 = stationUpgradeInfo(station)
+    local lv2 = info2 and info2.level or -1
+    if type(_G.RB.log) == "function" then _G.RB.log(("%s upgrade -> Lv %d"):format(station, lv2)) end
+    if lv2 <= info.level then
+      if type(_G.RB.log) == "function" then _G.RB.log(station .. ": upgrade did not apply (missing mats or prompt)") end
+      return false
+    end
+  end
+  local info3 = stationUpgradeInfo(station)
+  return info3 and info3.level >= targetLv
+end
 local function gearMain()
   local t = tierKey()
+  _G.RB_ABORT = false
   if type(_G.RB.log) == "function" then _G.RB.log("gear auto: start " .. t) end
   local passes, lastDone = 0, -1
   while true do
+    if _G.RB_ABORT then
+      _G.RB_ABORT = false
+      if type(_G.RB.log) == "function" then _G.RB.log("gear auto: stopped after attack escape") end
+      break
+    end
     do
       local ch = plr.Character
       local hh = ch and ch:FindFirstChildOfClass("Humanoid")
@@ -3392,50 +3752,79 @@ local function gearMain()
     end
     passes = passes + 1
     pcall(autoGear)
+    local blockTierLoop = false
     if t == "Tier 4" then
-      if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: ensuring Iron Pickaxe / Crystal Pickaxe and recipe mats") end
+      if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: ensuring CrystalPickaxe (auto-upgrade Blacksmith) + recipe mats") end
       ensureItem("IronPickaxe", 0, 1)
-      ensureItem("CrystalPickaxe", 0, 1)
-      local needs = directTierNeeds(t)
-      local order = {}
-      for mat, qty in pairs(needs) do order[#order + 1] = { mat = mat, qty = qty } end
-      table.sort(order, function(a, b) return a.qty > b.qty end)
-      for _, e in ipairs(order) do
-        local haveNow = invCount(e.mat) or 0
-        if haveNow < e.qty then
-          local okP = ensureItem(e.mat, 0, e.qty)
-          if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: " .. e.mat .. " -> " .. tostring(invCount(e.mat) or 0) .. "/" .. tostring(e.qty) .. (okP and " ok" or " pending")) end
+      ensureHotbar()
+      if not hasItem("CrystalPickaxe") then
+        local bi = stationUpgradeInfo and stationUpgradeInfo("blacksmith")
+        if bi then
+          if type(_G.RB.log) == "function" then _G.RB.log(("tier 4 prep: Blacksmith Lv %d - target Lv 3"):format(bi.level)) end
+          if bi.level < 3 then
+            autoUpgradeStation("blacksmith", 3)
+            ensureHotbar()
+          end
+        else
+          if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: no Blacksmith found") end
+        end
+        if not hasItem("CrystalPickaxe") then
+          ensureItem("CrystalPickaxe", 0, 1)
+        end
+        if hasItem("CrystalPickaxe") then
+          ensureHotbar()
+          if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: CrystalPickaxe ready") end
+        else
+          if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: waiting on CrystalPickaxe (Blacksmith Lv3 / upgrade mats)") end
+          blockTierLoop = true
         end
       end
-      local missT = {}
-      if not hasItem("IronPickaxe") then missT[#missT + 1] = "IronPickaxe" end
-      if not hasItem("CrystalPickaxe") then missT[#missT + 1] = "CrystalPickaxe" end
-      local missM = {}
-      for mat, qty in pairs(needs) do
-        local h = invCount(mat) or 0
-        if h < qty then missM[#missM + 1] = mat .. " " .. h .. "/" .. qty end
+      if not blockTierLoop then
+        local needs = directTierNeeds(t)
+        local order = {}
+        for mat, qty in pairs(needs) do order[#order + 1] = { mat = mat, qty = qty } end
+        table.sort(order, function(a, b) return a.qty > b.qty end)
+        for _, e in ipairs(order) do
+          local haveNow = invCount(e.mat) or 0
+          if haveNow < e.qty then
+            local okP = ensureItem(e.mat, 0, e.qty)
+            if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: " .. e.mat .. " -> " .. tostring(invCount(e.mat) or 0) .. "/" .. tostring(e.qty) .. (okP and " ok" or " pending")) end
+          end
+        end
+        local missT = {}
+        if not hasItem("IronPickaxe") then missT[#missT + 1] = "IronPickaxe" end
+        if not hasItem("CrystalPickaxe") then missT[#missT + 1] = "CrystalPickaxe" end
+        local missM = {}
+        for mat, qty in pairs(needs) do
+          local h = invCount(mat) or 0
+          if h < qty then missM[#missM + 1] = mat .. " " .. h .. "/" .. qty end
+        end
+        if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: tools=" .. (#missT > 0 and table.concat(missT, ",") or "ok") .. " mats=" .. (#missM > 0 and table.concat(missM, ", ") or "ok")) end
+        if #missT == 0 and #missM == 0 then
+          if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prereqs ready! blocker: SteelIngot x91 needs Starmetal Ore from another planet") end
+          break
+        end
       end
-      if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: tools=" .. (#missT > 0 and table.concat(missT, ",") or "ok") .. " mats=" .. (#missM > 0 and table.concat(missM, ", ") or "ok")) end
-      if #missT == 0 and #missM == 0 then
-        if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prereqs ready! blocker: SteelIngot x91 needs Starmetal Ore from another planet") end
+    end
+    if not blockTierLoop then
+      local done = 0
+      for _, key in ipairs(TIERS[t] or {}) do
+        local ok = ensureItem(key, 0)
+        if ok then done = done + 1 end
+        if type(_G.RB.log) == "function" then _G.RB.log("gear auto: " .. key .. " -> " .. (ok and "ok" or "not yet")) end
+        task.wait(0.25)
+      end
+      if type(_G.RB.log) == "function" then _G.RB.log(("gear auto: pass %d %d/%d"):format(passes, done, #(TIERS[t] or {}))) end
+      if done == #(TIERS[t] or {}) then break end
+      if done <= lastDone and passes >= 3 then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear auto: stuck (mats/bench) - stopping; toggle again later") end
         break
       end
+      lastDone = done
+      task.wait(1)
+    else
+      task.wait(1)
     end
-    local done = 0
-    for _, key in ipairs(TIERS[t] or {}) do
-      local ok = ensureItem(key, 0)
-      if ok then done = done + 1 end
-      if type(_G.RB.log) == "function" then _G.RB.log("gear auto: " .. key .. " -> " .. (ok and "ok" or "not yet")) end
-      task.wait(0.25)
-    end
-    if type(_G.RB.log) == "function" then _G.RB.log(("gear auto: pass %d %d/%d"):format(passes, done, #(TIERS[t] or {}))) end
-    if done == #(TIERS[t] or {}) then break end
-    if done <= lastDone and passes >= 3 then
-      if type(_G.RB.log) == "function" then _G.RB.log("gear auto: stuck (mats/bench) - stopping; toggle again later") end
-      break
-    end
-    lastDone = done
-    task.wait(1)
   end
 end
 _G.RB_GEAR_API = { gatherRaw = gatherRaw, ensureItem = function(k, d, q) return ensureItem(k, d or 0, q or 1) end, upgradeStation = upgradeStation, tpTo = tpTo, invCount = invCount, stationModel = stationModel, nearestNode = nearestNode, equipPickaxe = equipPickaxe, travelToPos = travelToPos }
