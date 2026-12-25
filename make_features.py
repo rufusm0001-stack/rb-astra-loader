@@ -243,11 +243,12 @@ local function travelTo(dest, speed)
     local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
-  local cruiseY = math.max(dest.Y + 3, maxT + 3)
+  local cruiseY = math.max(dest.Y + 5, maxT + 5)
   local lastT = os.clock()
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
   local prevDescendY = nil
+  local lastTouchT = os.clock()
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -337,10 +338,16 @@ local function travelTo(dest, speed)
       pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local dir = to / d
-      local sp = 110
+      local sp = 140
       if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
       local step = math.min(d, sp * dt)
-      local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
+      local nx0, nz0 = cur.X + dir.X * step, cur.Z + dir.Z * step
+      local targetY = cruiseY
+      if nowT - lastTouchT > 2 then
+        local gh = workspace:Raycast(Vector3.new(nx0, cur.Y + 40, nz0), Vector3.new(0, -200, 0))
+        if gh then targetY = gh.Position.Y + 1.5; lastTouchT = nowT end
+      end
+      local np = Vector3.new(nx0, targetY, nz0)
       pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     end
     pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
@@ -2498,11 +2505,12 @@ local function travelToPos(dest, speed)
     local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
-  local cruiseY = math.max(dest.Y + 3, maxT + 3)
+  local cruiseY = math.max(dest.Y + 5, maxT + 5)
   local lastT = os.clock()
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
   local prevDescendY = nil
+  local lastTouchT = os.clock()
   local function attackedNow()
     local hhN = hum()
     return hpStart ~= nil and hhN ~= nil and hhN.MaxHealth > 0 and (hhN.Health < hpStart - 5 or (hhN.Health / hhN.MaxHealth) < 0.45)
@@ -2592,10 +2600,16 @@ local function travelToPos(dest, speed)
       pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local dir = to / d
-      local sp = 110
+      local sp = 140
       if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
       local step = math.min(d, sp * dt)
-      local np = Vector3.new(cur.X + dir.X * step, cruiseY, cur.Z + dir.Z * step)
+      local nx0, nz0 = cur.X + dir.X * step, cur.Z + dir.Z * step
+      local targetY = cruiseY
+      if nowT - lastTouchT > 2 then
+        local gh = workspace:Raycast(Vector3.new(nx0, cur.Y + 40, nz0), Vector3.new(0, -200, 0))
+        if gh then targetY = gh.Position.Y + 1.5; lastTouchT = nowT end
+      end
+      local np = Vector3.new(nx0, targetY, nz0)
       pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
     end
     pcall(function() rr.AssemblyLinearVelocity = Vector3.zero end)
@@ -3021,6 +3035,20 @@ local function itemNorm(s) return string.lower(tostring(s or "")):gsub("%s+", ""
 local function gatherRaw(name)
   local want = itemNorm(name)
   local carryWant = (PN.Items and PN.Items[name] and PN.Items[name].carry) == true
+  if (name == "Stone" or name == "BigStone") and not _G.RB_NEED_PICK_BUSY then
+    local hasPick = false
+    if type(invNow()) == "table" then
+      for _, e in ipairs(invNow()) do
+        if type(e) == "table" and e.key and (tonumber(e.n) or 0) > 0 and string.lower(tostring(e.key)):find("pickaxe") then hasPick = true break end
+      end
+    end
+    if not hasPick then
+      _G.RB_NEED_PICK_BUSY = true
+      if type(_G.RB.log) == "function" then _G.RB.log("gather: no pickaxe - crafting StonePickaxe first") end
+      pcall(function() ensureItem("StonePickaxe", 1, 1) end)
+      _G.RB_NEED_PICK_BUSY = false
+    end
+  end
   local rr = root()
   local drops = workspace:FindFirstChild("Drops")
   if drops and rr then
@@ -3037,7 +3065,13 @@ local function gatherRaw(name)
               local carN = tonumber(cc:GetAttribute("Carrying")) or 0
               local cmax = tonumber(cc:GetAttribute("CarryMax")) or 2
               if carN > 0 then
-                if carN >= cmax then depositHeld() end
+                if carN >= cmax then depositHeld(); return true end
+                if (_G.RB_GATHER_FILL or 0) < 2 then
+                  _G.RB_GATHER_FILL = (_G.RB_GATHER_FILL or 0) + 1
+                  local okR = gatherRaw(name)
+                  _G.RB_GATHER_FILL = _G.RB_GATHER_FILL - 1
+                  return okR
+                end
                 return true
               end
             end
@@ -3253,10 +3287,23 @@ local function gatherRaw(name)
         if got and took == 0 then task.wait(0.25); if took == 0 then break end end
         task.wait(0.15)
       end
-      if got then return true end
+      if got then
+        if carryWant then
+          local cc2 = plr.Character
+          local carN2 = cc2 and tonumber(cc2:GetAttribute("Carrying")) or 0
+          local cmax2 = cc2 and tonumber(cc2:GetAttribute("CarryMax")) or 2
+          if carN2 >= cmax2 then return true end
+        else
+          return true
+        end
+      end
       if PN.live[nid] ~= nil then _G.RB_BAD_NODES[nid] = os.clock() + 4 end
       task.wait(0.15)
     end
+  end
+  if carryWant then
+    local cc3 = plr.Character
+    if cc3 and (tonumber(cc3:GetAttribute("Carrying")) or 0) > 0 then return true end
   end
   return false
 end
@@ -4152,7 +4199,17 @@ end
 local function ensureBaseStations()
   local base = baseVec()
   if not base then return end
-  for _, stName in ipairs({ "BuildingTable", "CraftingTable", "Forge", "Blacksmith" }) do
+  local bt = tostring(_G.RB_CFG_BASE_TIER or "Tier 2")
+  local stations = { "BuildingTable", "CraftingTable" }
+  local needLv = 1
+  if string.sub(bt, 1, 6) == "Tier 2" then
+    stations = { "BuildingTable", "CraftingTable", "Forge", "Blacksmith" }
+    needLv = 2
+  elseif string.sub(bt, 1, 6) == "Tier 3" then
+    stations = { "BuildingTable", "CraftingTable", "Forge", "Blacksmith" }
+    needLv = 3
+  end
+  for _, stName in ipairs(stations) do
     local real, plan = nearStation(stName, base, 300)
     if not real then
       if plan then
@@ -4179,9 +4236,6 @@ local function ensureBaseStations()
   do
     local bs = nearStation("Blacksmith", base, 300)
     if bs then
-      local tt = tierKey()
-      local needLv = 1
-      if tt == "Tier 3" then needLv = 3 elseif tt == "Tier 2" then needLv = 2 end
       local lvl = tonumber(bs:GetAttribute("Level")) or 1
       if lvl < needLv then
         if type(_G.RB.log) == "function" then _G.RB.log(("base: Blacksmith Lv %d < %d - upgrading"):format(lvl, needLv)) end
@@ -4234,7 +4288,7 @@ local function gearMain()
         ensureHotbar()
       end
     end
-    if _G.RB_CFG_BASE_BUILD ~= false and not _G.RB_T_base_build then pcall(ensureBaseStations) end
+    if _G.RB_CFG_BASE_BUILD == true and not _G.RB_T_base_build then pcall(ensureBaseStations) end
     local blockTierLoop = false
     if t == "Tier 4" then
       if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: ensuring CrystalPickaxe (auto-upgrade Blacksmith) + recipe mats") end
@@ -4324,8 +4378,14 @@ else
 end
 """)
 
+add(id="base_build_tier", type="dropdown", tab="GEAR", label="Base build tier",
+    description="Which stations the base builder sets up: Tier 1 = Building Table + Crafting Table; Tier 2 = + Forge + Blacksmith Lv2; Tier 3 = + Blacksmith Lv3",
+    default="Tier 2 (Forge + Blacksmith Lv2)",
+    options=["Tier 1 (Crafting Table)", "Tier 2 (Forge + Blacksmith Lv2)", "Tier 3 (Blacksmith Lv3)"],
+    onChange=r"_G.RB_CFG_BASE_TIER = _G.RB_LAST_VALUE")
+
 add(id="gear_base_build", type="toggle", tab="GEAR", label="Build base stations within 300 studs",
-    description="Runs on its own: if Building Table / Crafting Table / Forge / Blacksmith is missing within 300 studs of the base, places the plan and feeds Log/Big Stone/materials automatically (set base first)", default=True,
+    description="Runs on its own: if Building Table / Crafting Table / Forge / Blacksmith is missing within 300 studs of the base, places the plan and feeds Log/Big Stone/materials automatically (set base first)", default=False,
     onEnable=GEAR_TIERS_CODE + GEAR_MAIN_BODY + r"""
 _G.RB_CFG_BASE_BUILD = true
 if _G.RB_T_base_build then pcall(task.cancel, _G.RB_T_base_build); _G.RB_T_base_build = nil end
