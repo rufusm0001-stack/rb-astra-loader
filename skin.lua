@@ -42,7 +42,6 @@ local PAGES = {
 	{ "Player", "Character and survival options." },
 	{ "Movement", "Speed, flight and travel options." },
 	{ "Exploit", "Advanced tools." },
-	{ "Build", "Construction and placement tools." },
 	{ "Gear", "Equipment, crafting and loadouts." },
 	{ "Traits", "Trait rolls and selection." },
 	{ "Teleport", "Destinations and travel." },

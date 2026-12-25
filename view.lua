@@ -63,12 +63,12 @@ end
 local ALIVE = true
 local PAGES = {
   "Autofarm", "Combat", "Player", "Movement", "Exploit",
-  "Build", "Gear", "Traits", "Teleport", "ESP",
+  "Gear", "Traits", "Teleport", "ESP",
 }
 local ALIAS = {
   FARM = "Autofarm", AUTOFARM = "Autofarm", COMBAT = "Combat", PLAYER = "Player",
   MOVEMENT = "Movement", CFRAME = "Movement", WALKSPEED = "Movement", EXPLOIT = "Exploit",
-  BUILD = "Build", GEAR = "Gear", TRAITS = "Traits", TELEPORT = "Teleport", ESP = "ESP",
+  GEAR = "Gear", TRAITS = "Traits", TELEPORT = "Teleport", ESP = "ESP",
 }
 
 local function runAction(code, value)

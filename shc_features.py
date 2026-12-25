@@ -115,15 +115,36 @@ local function stopConn(key)
   _G[key] = nil
 end
 local function dropsFolder() local w = world() return w and w:FindFirstChild("Drops") end
-local function collectDrops(radius, step)
+local function dropCarried()
+  local c = char() if not c then return false end
+  local va = remote("VillageAction")
+  local dropped = false
+  for _ = 1, 4 do
+    local carry = c:GetAttribute("Carrying")
+    if carry == nil or carry == false or carry == "" or carry == 0 or carry == "0" then break end
+    if va then pcall(function() va:InvokeServer("drop", nil, carry) end) end
+    dropped = true
+    task.wait(0.12)
+  end
+  return dropped
+end
+local function collectDrops(radius, step, skipHeavy)
   local f = dropsFolder() local r = hrp()
   if not f or not r then return 0 end
   local list = {}
   for _, d in ipairs(f:GetChildren()) do
     local bp = partOf(d)
     if bp then
-      local dist = (bp.Position - r.Position).Magnitude
-      if dist <= radius then list[#list + 1] = {bp, dist} end
+      local pp = d:FindFirstChildWhichIsA("ProximityPrompt", true)
+      local skip = false
+      if pp and skipHeavy then
+        local o = tostring(pp.ObjectText):lower()
+        if o == "log" or o == "large rock" or o == "big stone" then skip = true end
+      end
+      if not skip then
+        local dist = (bp.Position - r.Position).Magnitude
+        if dist <= radius then list[#list + 1] = {bp, dist} end
+      end
     end
   end
   table.sort(list, function(a, b) return a[2] < b[2] end)
@@ -133,7 +154,7 @@ local function collectDrops(radius, step)
       pcall(tpTo, e[1].Position)
       local d = e[1]:FindFirstAncestorOfClass("Model") or e[1]
       local pp = d:FindFirstChildWhichIsA("ProximityPrompt", true)
-      if pp and pp.Enabled then task.wait(0.15) pcall(firePrompt, pp) end
+      if pp and pp.Enabled then task.wait(0.05) pcall(firePrompt, pp) end
       n = n + 1
       task.wait(step or 0.05)
     end
@@ -193,16 +214,31 @@ local function faceTo(pos)
   local flat = Vector3.new(pos.X, r.Position.Y, pos.Z)
   if (flat - r.Position).Magnitude > 0.1 then r.CFrame = CFrame.lookAt(r.Position, flat) end
 end
+local function punchAct(act)
+  _G.RB_KA_COMBO = ((_G.RB_KA_COMBO or 0) % 5) + 1
+  _G.RB_KA_SEQ = (_G.RB_KA_SEQ or 0) + 1
+  act:FireServer("punch", _G.RB_KA_COMBO, _G.RB_KA_SEQ)
+end
+local function jutsuAct(act, mode, pos)
+  local slot
+  if mode == "Jutsu cycle" then
+    _G.RB_KA_JUTSU_SLOT = ((_G.RB_KA_JUTSU_SLOT or 0) % 4) + 1
+    slot = _G.RB_KA_JUTSU_SLOT
+  else
+    slot = clamp(num(_G.RB_CFG_KA_JUTSU, 1), 1, 4)
+  end
+  act:FireServer("jutsu", slot, pos)
+end
 local function attackOnce(t, mode)
   local act = remote("Act") if not act then error("Act remote missing") end
   faceTo(t.root.Position)
-  if mode == "Jutsu slot 1" or mode == "Jutsu" then
-    local slot = clamp(num(_G.RB_CFG_KA_JUTSU, 1), 1, 4)
-    act:FireServer("jutsu", slot, t.root.Position)
+  if mode == "Punch + Jutsu" then
+    punchAct(act)
+    jutsuAct(act, "Jutsu", t.root.Position)
+  elseif mode == "Jutsu" or mode == "Jutsu cycle" or mode == "Jutsu slot 1" then
+    jutsuAct(act, mode, t.root.Position)
   else
-    _G.RB_KA_COMBO = ((_G.RB_KA_COMBO or 0) % 5) + 1
-    _G.RB_KA_SEQ = (_G.RB_KA_SEQ or 0) + 1
-    act:FireServer("punch", _G.RB_KA_COMBO, _G.RB_KA_SEQ)
+    punchAct(act)
   end
 end
 """
@@ -264,7 +300,7 @@ _G.RB_T_autoharvest = task.spawn(function()
           task.wait(0.25)
         end
       end
-      pcall(collectDrops, radius, 0.08)
+      pcall(collectDrops, radius, 0.04, true)
       task.wait(delay)
     end)
     if not ok then log("autoharvest: " .. tostring(e)) task.wait(1) end
@@ -303,7 +339,7 @@ _G.RB_T_autopickup = task.spawn(function()
   while true do
     local ok, e = pcall(function()
       local radius = clamp(num(_G.RB_CFG_HARVEST_RADIUS, 150), 20, 2000)
-      local n = collectDrops(radius, 0.03)
+      local n = collectDrops(radius, 0.03, true)
       task.wait(n > 0 and 0.05 or 0.2)
     end)
     if not ok then log("autopickup: " .. tostring(e)) task.wait(1) end
@@ -344,6 +380,12 @@ _G.RB_T_insta = task.spawn(function()
         end
       end
       if best then
+        local cc = char()
+        local carry = cc and cc:GetAttribute("Carrying")
+        if carry and carry ~= "" and carry ~= 0 and os.clock() - (_G.RB_INSTA_DROP or 0) > 0.8 then
+          _G.RB_INSTA_DROP = os.clock()
+          dropCarried()
+        end
         local part = best:FindFirstChild("Trunk") or best:FindFirstChild("Stone ledge") or best:FindFirstChild("Mineral seam") or best:FindFirstChildWhichIsA("BasePart")
         local pos = part and part.Position or best:GetPivot().Position
         local sz = part and part.Size or Vector3.new(4, 4, 4)
@@ -361,7 +403,7 @@ _G.RB_T_insta = task.spawn(function()
       end
       if os.clock() - (_G.RB_INSTA_PICK or 0) > 1.0 then
         _G.RB_INSTA_PICK = os.clock()
-        pcall(collectDrops, 40, 0.02)
+        pcall(collectDrops, 40, 0.02, true)
       end
     end)
     if not ok then log("insta: " .. tostring(e)) task.wait(1) end
@@ -514,58 +556,136 @@ if pos then tpTo(pos) task.wait(0.4) end
 firePrompt(best)
 log("hospital: fired " .. tostring(best.ActionText) .. " | " .. tostring(best.ObjectText))
 """)
+section("sec_cheats", "PLAYER", "Survival cheats")
+add(id="inf_health", type="toggle", tab="PLAYER", label="Infinite health (client keep full)",
+    description="Keeps Humanoid.Health at MaxHealth every 0.2s. Client-side; if the server owns damage it may snap back.",
+    default=False, onEnable=r"""
+stopTask("RB_T_infhp")
+_G.RB_T_infhp = task.spawn(function()
+  while true do
+    pcall(function() local h = hum() if h and h.Health < h.MaxHealth then h.Health = h.MaxHealth end end)
+    task.wait(0.2)
+  end
+end)
+log("inf health on")
+""", onDisable=r"""stopTask("RB_T_infhp") log("inf health off")""")
+add(id="no_hunger", type="toggle", tab="PLAYER", label="No hunger (keep Hunger at 100)",
+    description="Sets Character attribute Hunger=100 every 0.5s client-side.", default=False, onEnable=r"""
+stopTask("RB_T_nohunger")
+_G.RB_T_nohunger = task.spawn(function()
+  while true do
+    pcall(function() local c = char() if c then c:SetAttribute("Hunger", 100) end end)
+    task.wait(0.5)
+  end
+end)
+log("no hunger on")
+""", onDisable=r"""stopTask("RB_T_nohunger") log("no hunger off")""")
+add(id="inf_chakra", type="toggle", tab="PLAYER", label="Infinite chakra (keep at max)",
+    description="Sets Character attribute Chakra to MaxChakra every 0.5s client-side.", default=False, onEnable=r"""
+stopTask("RB_T_infchakra")
+_G.RB_T_infchakra = task.spawn(function()
+  while true do
+    pcall(function()
+      local c = char()
+      if c then
+        local mx = tonumber(c:GetAttribute("MaxChakra")) or 100
+        if (tonumber(c:GetAttribute("Chakra")) or 0) < mx then c:SetAttribute("Chakra", mx) end
+      end
+    end)
+    task.wait(0.5)
+  end
+end)
+log("infinite chakra on")
+""", onDisable=r"""stopTask("RB_T_infchakra") log("infinite chakra off")""")
 
 # ---------------------------------------------------------------- MOVEMENT
 RESET_MOVE = r"""
-stopTask("RB_T_walkspeed") stopTask("RB_T_noclip") stopConn("RB_C_jumpboost") stopConn("RB_C_infjump") stopConn("RB_C_fly") stopConn("RB_T_cfrun")
+stopTask("RB_T_noclip") stopConn("RB_C_jumpboost") stopConn("RB_C_infjump") stopConn("RB_C_fly") stopConn("RB_C_cfrun")
 _G.RB_CFG_WALKSPEED = nil _G.RB_CFG_JUMPPOWER = nil
 local h = hum()
-if h then h.WalkSpeed = 16 h.UseJumpPower = true h.JumpPower = 45 h.PlatformStand = false end
+if h then h.WalkSpeed = 16 h.UseJumpPower = true h.JumpPower = 45 h.PlatformStand = false h.MoveDirection = Vector3.zero end
 local c = char()
 if c then for _, d in ipairs(c:GetDescendants()) do if d:IsA("BasePart") and _G.RB_NOCLIP_ORIG and _G.RB_NOCLIP_ORIG[d] ~= nil then d.CanCollide = _G.RB_NOCLIP_ORIG[d] end end end
 _G.RB_NOCLIP_ORIG = nil
 log("movement reset")
 """
 section("sec_move", "MOVEMENT", "Movement")
-add(id="walkspeed", type="slider", tab="MOVEMENT", label="WalkSpeed", min=16, max=250, step=1, default=16,
-    description="Kept applied every 0.25s while above 16.",
+add(id="walkspeed", type="slider", tab="MOVEMENT", label="WalkSpeed (CFrame run)", min=16, max=250, step=1, default=16,
+    description="Working speed: moves you along camera-relative WASD with CFrame while holding W/A/S/D + plays the "
+                "run animation. 16 = off. (Server keeps resetting Humanoid.WalkSpeed to 16, so this drives CFrame.)",
     onChange=r"""
 local v = clamp(num(_G.RB_LAST_VALUE, 16), 16, 250)
 _G.RB_CFG_WALKSPEED = v
-local h = hum() if h then h.WalkSpeed = v end
-stopTask("RB_T_walkspeed")
+stopConn("RB_C_cfrun")
 if v > 16 then
-  _G.RB_T_walkspeed = task.spawn(function()
-    while true do
-      pcall(function() local hh = hum() if hh and _G.RB_CFG_WALKSPEED and hh.WalkSpeed ~= _G.RB_CFG_WALKSPEED then hh.WalkSpeed = _G.RB_CFG_WALKSPEED end end)
-      task.wait(0.25)
-    end
+  local UIS = game:GetService("UserInputService")
+  local RunS = game:GetService("RunService")
+  _G.RB_C_cfrun = RunS.Heartbeat:Connect(function(dt)
+    pcall(function()
+      local r = hrp() local cam = workspace.CurrentCamera local h = hum()
+      if not r or not cam then return end
+      if UIS:GetFocusedTextBox() then return end
+      local look = cam.CFrame.LookVector local right = cam.CFrame.RightVector
+      look = Vector3.new(look.X, 0, look.Z) right = Vector3.new(right.X, 0, right.Z)
+      local dir = Vector3.zero
+      if UIS:IsKeyDown(Enum.KeyCode.W) then dir = dir + look end
+      if UIS:IsKeyDown(Enum.KeyCode.S) then dir = dir - look end
+      if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + right end
+      if UIS:IsKeyDown(Enum.KeyCode.A) then dir = dir - right end
+      if dir.Magnitude < 0.01 then
+        if h then pcall(function() h.MoveDirection = Vector3.zero end) end
+        return
+      end
+      dir = dir.Unit
+      local sp = clamp(num(_G.RB_CFG_WALKSPEED, 16), 16, 250)
+      local vel = r.AssemblyLinearVelocity
+      r.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0)
+      r.CFrame = r.CFrame + dir * sp * math.min(dt, 0.1)
+      if h then
+        pcall(function()
+          h.MoveDirection = dir
+          local st = h:GetState()
+          if st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall then
+            h:ChangeState(Enum.HumanoidStateType.Running)
+          end
+        end)
+      end
+    end)
   end)
 end
+log("walkspeed CFrame run: " .. tostring(v) .. (v > 16 and " on" or " off"))
 """)
-add(id="jumppower", type="slider", tab="MOVEMENT", label="Jump boost", min=45, max=300, step=5, default=45,
-    description="Game forces JumpPower=45 every frame (tested), so above 45 each jump sets vertical velocity instead.",
+add(id="jumppower", type="slider", tab="MOVEMENT", label="Jump boost", min=45, max=400, step=5, default=45,
+    description="Game forces JumpPower=45 every frame, so above 45 each jump instead sets your upward velocity.",
     onChange=r"""
-local v = clamp(num(_G.RB_LAST_VALUE, 45), 45, 300)
+local v = clamp(num(_G.RB_LAST_VALUE, 45), 45, 400)
 _G.RB_CFG_JUMPPOWER = v
 stopConn("RB_C_jumpboost")
 if v > 45 then
   _G.RB_C_jumpboost = game:GetService("UserInputService").JumpRequest:Connect(function()
     pcall(function()
       local r = hrp() local h = hum()
-      if not r or not h or h.FloorMaterial == Enum.Material.Air and not _G.RB_C_infjump then return end
-      task.wait()
+      if not r or not h then return end
       local vel = r.AssemblyLinearVelocity
-      r.AssemblyLinearVelocity = Vector3.new(vel.X, _G.RB_CFG_JUMPPOWER or 45, vel.Z)
+      r.AssemblyLinearVelocity = Vector3.new(vel.X, math.max(vel.Y, v), vel.Z)
+      pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end)
     end)
   end)
 end
 """)
 add(id="infjump", type="toggle", tab="MOVEMENT", label="Infinite jump", default=False,
+    description="Every jump request sets upward velocity (midair too) and forces the Jumping state.",
     onEnable=r"""
 stopConn("RB_C_infjump")
 _G.RB_C_infjump = game:GetService("UserInputService").JumpRequest:Connect(function()
-  pcall(function() local h = hum() if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+  pcall(function()
+    local r = hrp() local h = hum()
+    if not r or not h then return end
+    local v = math.max(clamp(num(_G.RB_CFG_JUMPPOWER, 45), 45, 400), 60)
+    local vel = r.AssemblyLinearVelocity
+    r.AssemblyLinearVelocity = Vector3.new(vel.X, v, vel.Z)
+    h:ChangeState(Enum.HumanoidStateType.Jumping)
+  end)
 end)
 log("infinite jump on")
 """,
@@ -633,36 +753,6 @@ log("fly off")
 """)
 add(id="flyspeed", type="slider", tab="MOVEMENT", label="Fly speed", min=10, max=300, step=5, default=60,
     onChange=r"""_G.RB_CFG_FLYSPEED = clamp(num(_G.RB_LAST_VALUE, 60), 10, 300)""")
-add(id="cfrun", type="toggle", tab="MOVEMENT", label="CFrame speed run",
-    description="Moves HumanoidRootPart along camera-relative WASD every Heartbeat; bypasses the 16 WalkSpeed reset.", default=False,
-    onEnable=r"""
-stopConn("RB_T_cfrun")
-local UIS = game:GetService("UserInputService")
-_G.RB_T_cfrun = game:GetService("RunService").Heartbeat:Connect(function(dt)
-  pcall(function()
-    local r = hrp() local cam = workspace.CurrentCamera
-    if not r or not cam then return end
-    if UIS:GetFocusedTextBox() then return end
-    local look = cam.CFrame.LookVector local right = cam.CFrame.RightVector
-    look = Vector3.new(look.X, 0, look.Z) right = Vector3.new(right.X, 0, right.Z)
-    local dir = Vector3.zero
-    if UIS:IsKeyDown(Enum.KeyCode.W) then dir = dir + look end
-    if UIS:IsKeyDown(Enum.KeyCode.S) then dir = dir - look end
-    if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + right end
-    if UIS:IsKeyDown(Enum.KeyCode.A) then dir = dir - right end
-    if dir.Magnitude < 0.01 then return end
-    dir = dir.Unit
-    local speed = clamp(num(_G.RB_CFG_CFRUN_SPEED, 60), 16, 250)
-    local v = r.AssemblyLinearVelocity
-    r.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
-    r.CFrame = r.CFrame + dir * speed * math.min(dt, 0.1)
-  end)
-end)
-log("cframe run on")
-""",
-    onDisable=r"""stopConn("RB_T_cfrun") log("cframe run off")""")
-add(id="cfrun_speed", type="slider", tab="MOVEMENT", label="CFrame run speed", min=16, max=250, step=1, default=60,
-    onChange=r"""_G.RB_CFG_CFRUN_SPEED = clamp(num(_G.RB_LAST_VALUE, 60), 16, 250)""")
 add(id="stop_move", type="button", tab="MOVEMENT", label="Stop movement mods", onClick=RESET_MOVE)
 
 # ---------------------------------------------------------------- EXPLOIT
@@ -984,8 +1074,8 @@ end
 _G.RB_HITBOX_ORIG = nil
 log("hitbox off, restored " .. n)
 """)
-add(id="hitbox_mult", type="slider", tab="COMBAT", label="Hitbox multiplier", min=1, max=6, step=0.5, default=2,
-    onChange=r"""_G.RB_CFG_HITBOX_MULT = clamp(num(_G.RB_LAST_VALUE, 2), 1, 6)""")
+add(id="hitbox_mult", type="slider", tab="COMBAT", label="Hitbox multiplier", min=1, max=20, step=0.5, default=2,
+    onChange=r"""_G.RB_CFG_HITBOX_MULT = clamp(num(_G.RB_LAST_VALUE, 2), 1, 20)""")
 
 section("sec_aura", "COMBAT", "Kill Aura")
 add(id="killaura", type="toggle", tab="COMBAT", label="Kill Aura", default=False,
@@ -1023,7 +1113,8 @@ add(id="ka_range", type="slider", tab="COMBAT", label="Aura range", min=5, max=3
     onChange=r"""_G.RB_CFG_KA_RANGE = clamp(num(_G.RB_LAST_VALUE, 25), 5, 300)""")
 add(id="ka_delay", type="slider", tab="COMBAT", label="Aura delay (ms)", min=20, max=2000, step=10, default=250,
     onChange=r"""_G.RB_CFG_KA_DELAY = clamp(num(_G.RB_LAST_VALUE, 250), 20, 2000)""")
-add(id="ka_mode", type="dropdown", tab="COMBAT", label="Aura mode", options=["Punch", "Jutsu slot 1"], default="Punch",
+add(id="ka_mode", type="dropdown", tab="COMBAT", label="Aura mode",
+    options=["Punch", "Jutsu", "Jutsu cycle", "Punch + Jutsu"], default="Punch",
     onChange=r"""_G.RB_CFG_KA_MODE = tostring(_G.RB_LAST_VALUE or "Punch")""")
 add(id="ka_jutsu", type="dropdown", tab="COMBAT", label="Jutsu slot", options=["1", "2", "3", "4"], default="1",
     onChange=r"""_G.RB_CFG_KA_JUTSU = tonumber(_G.RB_LAST_VALUE or 1)""")
@@ -1265,11 +1356,27 @@ local function pickupNear(center, radius)
     local p = partOf(d)
     local c = char()
     if pp and p and pp.Enabled and (p.Position - center).Magnitude <= radius then
+      local o = tostring(pp.ObjectText):lower()
+      local heavy = (o == "log" or o == "large rock" or o == "big stone")
       local busy = CARRY[d.Name] and c and (c:GetAttribute("Carrying") or "") ~= ""
-      if not busy then tpTo(p.Position) task.wait(0.2) pcall(firePrompt, pp) task.wait(0.25) n = n + 1 end
+      if not busy and not heavy then
+        tpTo(p.Position) task.wait(0.06) pcall(firePrompt, pp) task.wait(0.1) n = n + 1
+      end
     end
   end
   return n
+end
+local function equipTool(id)
+  local c = char()
+  local m = c and c:FindFirstChild("SHC_Materials")
+  if not m or (m:GetAttribute(id) or 0) <= 0 then return false end
+  pcall(va, "equip", nil, id)
+  task.wait(0.15)
+  return true
+end
+local function ensureTool(...)
+  for _, id in ipairs({...}) do if equipTool(id) then return true end end
+  return false
 end
 local function punchOnce()
   local a = remote("Act") if not a then error("Act remote missing") end
@@ -1295,27 +1402,21 @@ local function punchNode(rt)
   if not m then tierNote("no " .. rt .. " node found") return false end
   local part = m:FindFirstChild("Trunk") or m:FindFirstChild("Stone ledge") or m:FindFirstChild("Mineral seam") or m:FindFirstChildWhichIsA("BasePart")
   if not part then return false end
+  dropCarried()
+  if rt == "Tree" then ensureTool("IronAxe", "Axe") else ensureTool("IronPickaxe", "Pickaxe") end
   local tp = part.Position
   local baseY = part.Position.Y - part.Size.Y / 2 + 3
   local stand = Vector3.new(tp.X + math.max(part.Size.X, part.Size.Z) / 2 + 2, baseY, tp.Z)
-  for _ = 1, 40 do
+  for _ = 1, 60 do
     if not m.Parent or _G.RB_TIER_STOP then break end
     local r = hrp() if not r then break end
     r.AssemblyLinearVelocity = Vector3.zero
     r.CFrame = CFrame.lookAt(stand, Vector3.new(tp.X, stand.Y, tp.Z))
     punchOnce()
-    task.wait(0.33)
+    task.wait(0.24)
   end
-  task.wait(0.8)
+  task.wait(0.35)
   pickupNear(tp, 45)
-  return true
-end
-local function equipTool(id)
-  local c = char()
-  local m = c and c:FindFirstChild("SHC_Materials")
-  if not m or (m:GetAttribute(id) or 0) <= 0 then return false end
-  pcall(va, "equip", nil, id)
-  task.wait(0.2)
   return true
 end
 local function findPrompt(actionPat, objPat)
@@ -1363,6 +1464,7 @@ local function gatherCow()
   local tp = part.Position
   local stand = tp + Vector3.new(3, 0, 0)
   _G.RB_TIER_STOP = false
+  dropCarried()
   for _ = 1, 80 do
     if not best.Parent or _G.RB_TIER_STOP then break end
     local h = best:FindFirstChildOfClass("Humanoid")
@@ -1371,9 +1473,9 @@ local function gatherCow()
     rr.AssemblyLinearVelocity = Vector3.zero
     rr.CFrame = CFrame.lookAt(stand, tp)
     punchOnce()
-    task.wait(0.25)
+    task.wait(0.24)
   end
-  task.wait(0.8)
+  task.wait(0.4)
   pickupNear(tp, 60)
   return true
 end
@@ -1382,6 +1484,7 @@ local function gatherMine(id)
   local r = hrp()
   if not res or not r then return false end
   if not equipTool("IronPickaxe") then equipTool("Pickaxe") end
+  dropCarried()
   local best, bd = nil, math.huge
   for _, m in ipairs(res:GetChildren()) do
     if (m:GetAttribute("Ore") or "") == id then
@@ -1399,9 +1502,9 @@ local function gatherMine(id)
     rr.AssemblyLinearVelocity = Vector3.zero
     rr.CFrame = CFrame.lookAt(stand, tp)
     punchOnce()
-    task.wait(0.25)
+    task.wait(0.24)
   end
-  task.wait(0.8)
+  task.wait(0.4)
   pickupNear(tp, 45)
   return true
 end
@@ -1429,7 +1532,7 @@ local function gather(src, id)
     local p = nearestPrompt(src == "fiber" and "Plant Fiber" or "Wheat", math.huge)
     if not p then tierNote("no " .. src .. " harvest prompt loaded") return false end
     local pos = promptPos(p)
-    tpTo(pos) task.wait(0.25) firePrompt(p) task.wait(0.5)
+    tpTo(pos) task.wait(0.2) firePrompt(p) task.wait(0.3)
     pickupNear(pos, 25)
     return true
   elseif src == "tree" then return punchNode("Tree")
@@ -1724,9 +1827,141 @@ log("intermediates: " .. table.concat(i, ", "))
 log("raw deficits: " .. table.concat(r, ", "))
 """))
 
-# BUILD / GEAR / TRAITS intentionally empty: no verified remotes/data for them.
+# ---------------------------------------------------------------- GEAR
+GEAR_LISTS = {
+    "Axe": '{"IronAxe","Axe"}',
+    "Pickaxe": '{"IronPickaxe","Pickaxe"}',
+    "Armour": '{"WarringArmour","IronArmour","BoneArmour","WoodArmour","LeatherArmour","FiberVest"}',
+}
+GEAR_EQ = r"""
+local function gearInv()
+  local c = char() local m = c and c:FindFirstChild("SHC_Materials") local t = {}
+  if m then for k, v in pairs(m:GetAttributes()) do if type(v) == "number" and v > 0 then t[k] = v end end end
+  return t, c
+end
+local function bestGear(kind)
+  local lists = {Axe = %s, Pickaxe = %s, Armour = %s}
+  local inv = gearInv()
+  for _, id in ipairs(lists[kind] or {}) do if (inv[id] or 0) > 0 then return id end end
+end
+""" % (GEAR_LISTS["Axe"], GEAR_LISTS["Pickaxe"], GEAR_LISTS["Armour"])
+section("sec_gear", "GEAR", "Tools & armour")
+add(id="equip_axe", type="button", tab="GEAR", label="Equip best axe", onClick=GEAR_EQ + r"""
+local id = bestGear("Axe")
+if not id then log("equip axe: no Axe/IronAxe in SHC_Materials") return end
+local va = remote("VillageAction") if not va then log("VillageAction missing") return end
+local ok, res, msg = pcall(va.InvokeServer, va, "equip", nil, id)
+log(("equip axe: %s -> %s %s"):format(id, tostring(ok and res), tostring(msg)))
+""")
+add(id="equip_pickaxe", type="button", tab="GEAR", label="Equip best pickaxe", onClick=GEAR_EQ + r"""
+local id = bestGear("Pickaxe")
+if not id then log("equip pickaxe: no Pickaxe/IronPickaxe in SHC_Materials") return end
+local va = remote("VillageAction") if not va then log("VillageAction missing") return end
+local ok, res, msg = pcall(va.InvokeServer, va, "equip", nil, id)
+log(("equip pickaxe: %s -> %s %s"):format(id, tostring(ok and res), tostring(msg)))
+""")
+add(id="equip_armour", type="button", tab="GEAR", label="Equip best armour", onClick=GEAR_EQ + r"""
+local id = bestGear("Armour")
+if not id then log("equip armour: no armour in SHC_Materials") return end
+local va = remote("VillageAction") if not va then log("VillageAction missing") return end
+local ok, res, msg = pcall(va.InvokeServer, va, "equip", nil, id)
+log(("equip armour: %s -> %s %s"):format(id, tostring(ok and res), tostring(msg)))
+""")
+add(id="auto_equip_gear", type="toggle", tab="GEAR", label="Auto equip best gear",
+    description="Every 2s equips the best owned axe, pickaxe and armour (if not already Equipped) and logs the reply.", default=False,
+    onEnable=GEAR_EQ + r"""
+stopTask("RB_T_autogear")
+_G.RB_T_autogear = task.spawn(function()
+  while true do
+    local ok, e = pcall(function()
+      local inv, c = gearInv()
+      local va = remote("VillageAction")
+      if not c or not va then return end
+      local eq = tostring(c:GetAttribute("Equipped") or "")
+      for _, kind in ipairs({"Pickaxe", "Axe", "Armour"}) do
+        local id = bestGear(kind)
+        if id and eq ~= id then
+          local list = ({Axe = {"IronAxe", "Axe"}, Pickaxe = {"IronPickaxe", "Pickaxe"}, Armour = {"WarringArmour", "IronArmour", "BoneArmour", "WoodArmour", "LeatherArmour", "FiberVest"}})[kind]
+          local better = true
+          if eq ~= "" and eq ~= id then
+            for _, sid in ipairs(list) do
+              if sid == id then break end
+              if sid == eq then better = false break end
+            end
+          end
+          if better then
+            local ok2, res, msg = pcall(va.InvokeServer, va, "equip", nil, id)
+            log(("autogear: %s -> %s %s"):format(id, tostring(ok2 and res), tostring(msg)))
+            task.wait(0.4)
+          end
+        end
+      end
+    end)
+    if not ok then log("autogear: " .. tostring(e)) task.wait(1) end
+    task.wait(2.0)
+  end
+end)
+log("auto equip gear on")
+""",
+    onDisable=r"""stopTask("RB_T_autogear") log("auto equip gear off")""")
 
-TABS = ("AUTOFARM", "COMBAT", "PLAYER", "MOVEMENT", "EXPLOIT", "BUILD", "GEAR", "TRAITS", "TELEPORT", "ESP")
+# ---------------------------------------------------------------- TRAITS
+section("sec_traits", "TRAITS", "Life reroll")
+add(id="trait_goal", type="dropdown", tab="TRAITS", label="Trait goal",
+    options=["Any", "kageChild", "eightGates", "Taijutsu body", "Ninjutsu body", "All 5 elements"], default="kageChild",
+    onChange=r"""_G.RB_CFG_TRAIT_GOAL = tostring(_G.RB_LAST_VALUE or "kageChild")""")
+add(id="traits_log", type="button", tab="TRAITS", label="Log traits & rerolls", onClick=r"""
+local c = char()
+log(("traits: Rerolls=%s Traits=%s Elements=%s"):format(tostring(plr:GetAttribute("Rerolls")), tostring(c and c:GetAttribute("Traits")), tostring(c and c:GetAttribute("Elements"))))
+""")
+add(id="traits_auto_reroll", type="toggle", tab="TRAITS", label="Auto reroll life until trait goal",
+    description="Invokes Reroll while Rerolls > 0 until the selected goal appears in Traits/Elements; stops when matched or out.", default=False,
+    onEnable=r"""
+stopTask("RB_T_traits")
+_G.RB_T_traits = task.spawn(function()
+  while true do
+    local ok, e = pcall(function()
+      local c = char()
+      if not c then return end
+      local goal = _G.RB_CFG_TRAIT_GOAL or "kageChild"
+      local t = tostring(c:GetAttribute("Traits") or "")
+      local el = tostring(c:GetAttribute("Elements") or "")
+      local function hasAll5()
+        for _, n in ipairs({"Fire", "Wind", "Water", "Earth", "Lightning"}) do if not el:find(n, 1, true) then return false end end
+        return true
+      end
+      local done = false
+      if goal == "Any" then done = true
+      elseif goal == "kageChild" then done = t:find('"kageChild":true', 1, true) ~= nil
+      elseif goal == "eightGates" then done = t:find('"eightGates":true', 1, true) ~= nil
+      elseif goal == "Taijutsu body" then done = t:find('"body":"Taijutsu"', 1, true) ~= nil
+      elseif goal == "Ninjutsu body" then done = t:find('"body":"Ninjutsu"', 1, true) ~= nil
+      elseif goal == "All 5 elements" then done = hasAll5() end
+      if done then
+        log("traits: goal reached: " .. goal)
+        stopTask("RB_T_traits")
+        return
+      end
+      local rr = tonumber(plr:GetAttribute("Rerolls")) or 0
+      if rr <= 0 then
+        log("traits: out of rerolls (" .. tostring(rr) .. ")")
+        stopTask("RB_T_traits")
+        return
+      end
+      local r = remote("Reroll")
+      if not r then log("traits: Reroll remote missing") stopTask("RB_T_traits") return end
+      local ok2, res = pcall(function() return r:InvokeServer() end)
+      log(("traits: reroll -> %s (left %s)"):format(tostring(res), tostring(rr - 1)))
+    end)
+    if not ok then log("traits: " .. tostring(e)) task.wait(1) end
+    task.wait(1.8)
+  end
+end)
+log("auto reroll traits on")
+""",
+    onDisable=r"""stopTask("RB_T_traits") log("auto reroll traits off")""")
+
+TABS = ("AUTOFARM", "COMBAT", "PLAYER", "MOVEMENT", "EXPLOIT", "GEAR", "TRAITS", "TELEPORT", "ESP")
 
 
 def main():
