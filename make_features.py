@@ -1005,7 +1005,7 @@ local Items = require(game:GetService("ReplicatedStorage").Shared:WaitForChild("
 local defs = Items.def or Items
 local TIERS = {
   ["Tier 1"] = { "StoneAxe", "StonePickaxe", "ThrowingSpear", "WoodenHelmet", "WoodenChestplate" },
-  ["Tier 2"] = { "CopperPickaxe", "CopperAxe", "IronPickaxe", "IronAxe", "IronSpear", "IronSword", "CopperHelmet", "CopperChestplate", "IronChainmail", "IronHelmet", "IronChestplate" },
+  ["Tier 2"] = { "IronPickaxe" },
   ["Tier 3"] = { "CrystalAxe", "CrystalPickaxe" },
   ["Tier 4"] = { "SteelAxe", "SteelPickaxe", "StarforgeHammer", "SteelSword", "SteelBlade", "SteelHelmet", "SteelChestplate", "SteelShoulderGuns", "StarfallRig" },
   ["Tier 5"] = { "ShadeHood", "ShadeSuit", "Hushfang", "StarfallRig", "TrackerBand", "BountyTablet" },
@@ -2357,7 +2357,7 @@ local Gather = RS:WaitForChild("Remotes"):WaitForChild("Gather")
 local PN = require(RS.Shared:WaitForChild("PlanetNodes"))
 local TIERS = {
   ["Tier 1"] = { "StoneAxe", "StonePickaxe", "ThrowingSpear", "WoodenHelmet", "WoodenChestplate" },
-  ["Tier 2"] = { "CopperAxe", "CopperPickaxe", "IronAxe", "IronPickaxe", "IronSpear", "IronSword", "CopperHelmet", "CopperChestplate", "IronChainmail", "IronHelmet", "IronChestplate" },
+  ["Tier 2"] = { "IronPickaxe" },
   ["Tier 3"] = { "CrystalAxe", "CrystalPickaxe" },
   ["Tier 4"] = { "SteelAxe", "SteelPickaxe", "StarforgeHammer", "SteelSword", "SteelBlade", "SteelHelmet", "SteelChestplate", "SteelShoulderGuns", "StarfallRig" },
   ["Tier 5"] = { "ShadeHood", "ShadeSuit", "Hushfang", "StarfallRig", "TrackerBand", "BountyTablet" },
@@ -4155,6 +4155,19 @@ local function ensureBaseStations()
       end
       local doneReal = nearStation(stName, base, 300)
       if type(_G.RB.log) == "function" then _G.RB.log("base: " .. stName .. " done=" .. tostring(doneReal ~= nil)) end
+    end
+  end
+  do
+    local bs = nearStation("Blacksmith", base, 300)
+    if bs then
+      local tt = tierKey()
+      local needLv = 1
+      if tt == "Tier 3" then needLv = 3 elseif tt == "Tier 2" then needLv = 2 end
+      local lvl = tonumber(bs:GetAttribute("Level")) or 1
+      if lvl < needLv then
+        if type(_G.RB.log) == "function" then _G.RB.log(("base: Blacksmith Lv %d < %d - upgrading"):format(lvl, needLv)) end
+        pcall(function() autoUpgradeStation("blacksmith", needLv) end)
+      end
     end
   end
 end
