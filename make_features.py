@@ -4132,8 +4132,7 @@ local function feedPlanModel(model)
       if model:GetAttribute("Blueprint") ~= true then return true end
       task.wait(0.6)
     else
-      local need = string.match(text, "needs%s+%d+%s+(.+)$")
-      if not need then need = string.match(text, "needs%s+%d+%s+([^%-]+)") end
+      local need = string.match(text, "needs%s+%d+%s+([^,]+)")
       if need then need = string.gsub(need, "%s+$", "") end
       local key = need and planItemKey(need) or nil
       if key then
