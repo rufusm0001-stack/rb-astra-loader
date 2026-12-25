@@ -4030,7 +4030,7 @@ local function nearStation(prefix, base, radius)
       if part then
         local d = (part.Position - base).Magnitude
         if d <= radius then
-          local isPlan = m:GetAttribute("Blueprint") == true or m:GetAttribute("Plan") ~= nil or string.find(string.lower(m.Name), "plan", 1, true) ~= nil
+          local isPlan = m:GetAttribute("Blueprint") == true or string.find(string.lower(m.Name), "plan", 1, true) ~= nil
           if isPlan then
             if not plan then plan = m end
           elseif realBuilding(m) then
