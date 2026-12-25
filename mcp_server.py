@@ -292,17 +292,26 @@ class Handler(BaseHTTPRequestHandler):
             self._json(_load_dump() or {})
         elif self.path == "/events":
             self._json(_load_events(limit=200))
-        elif self.path == "/latest_ui":
+        elif self.path == "/latest_ui" or self.path.startswith("/latest_ui?"):
+            place = None
+            if "?" in self.path:
+                qs = parse_qs(self.path.split("?", 1)[1])
+                place = (qs.get("place") or [None])[0]
             with _lock:
                 allc = _load_commands_file()
-            feats = []
+            feats = None
             for c in reversed(allc):
                 if c.get("kind") == "ui" and isinstance(c.get("features"), list):
+                    if place and str(c.get("place") or "") != str(place):
+                        continue
                     feats = c["features"]
                     break
-            body = "return " + _lua_literal({"features": feats})
-            data = body.encode("utf-8")
-            self.send_response(200)
+            if feats is None:
+                data = b""
+                self.send_response(404)
+            else:
+                data = ("return " + _lua_literal({"features": feats})).encode("utf-8")
+                self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()

@@ -391,6 +391,10 @@ local function execute_command(cmd)
     for k, v in pairs(cmd.config or {}) do CONFIG[k] = v end
     command_result(cmd.id, true, 'config updated')
   elseif kind == 'ui' then
+    if cmd.place and tostring(cmd.place) ~= tostring(game.PlaceId) then
+      command_result(cmd.id, true, 'skipped ui for place ' .. tostring(cmd.place) .. ' (this game is ' .. tostring(game.PlaceId) .. ')')
+      return
+    end
     _G.RB_FEATURES = cmd.features or {}
     CONFIG.ui = true
     local ok, err = true, nil
@@ -502,9 +506,15 @@ local function applyFeatLua(body)
   end
   return false
 end
-local oklu, lubody = pcall(function() return http_request(CONFIG.base .. '/latest_ui', 'GET') end)
+local PLACE = tostring(game.PlaceId)
+_G.RB_GAME_PLACE = PLACE
+local oklu, lubody = pcall(function() return http_request(CONFIG.base .. '/latest_ui?place=' .. PLACE, 'GET') end)
 local gotFeat = false
-if oklu then gotFeat = applyFeatLua(lubody) end
+if oklu and type(lubody) == 'string' and #lubody > 0 then gotFeat = applyFeatLua(lubody) end
+if not gotFeat then
+  local fok, fbody = pcall(function() return game:HttpGet(REPO .. 'games/' .. PLACE .. '.lua', true) end)
+  if fok and type(fbody) == 'string' and #fbody > 0 then gotFeat = applyFeatLua(fbody) end
+end
 if not gotFeat then
   local fok, fbody = pcall(function() return game:HttpGet(REPO .. 'features.lua', true) end)
   if fok then gotFeat = applyFeatLua(fbody) end

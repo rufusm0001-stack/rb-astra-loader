@@ -2,11 +2,23 @@
 into rb_commands.json (the file-backed command queue read by the executor)."""
 import json
 import os
+import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMANDS = os.path.join(HERE, "rb_commands.json")
 FEATURES_FILE = os.path.join(HERE, "features.json")
+
+# Which game (Roblox place id) this feature set belongs to.
+# Old game (planets/gather/blacksmith): 140112916084750
+# New game (SHC): 136461034864876
+# Override: py -3 make_features.py --place 136461034864876
+DEFAULT_PLACE = "140112916084750"
+PLACE = DEFAULT_PLACE
+if "--place" in sys.argv:
+    _i = sys.argv.index("--place")
+    if _i + 1 < len(sys.argv):
+        PLACE = sys.argv[_i + 1]
 
 COMMON = r"""
 local plr = game:GetService("Players").LocalPlayer
@@ -248,6 +260,7 @@ local function travelTo(dest, speed)
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
   local prevDescendY = nil
+  local prevDescendT = nil
   local lastTouchT = os.clock()
   local function attackedNow()
     local hhN = hum()
@@ -323,17 +336,23 @@ local function travelTo(dest, speed)
     local d = to.Magnitude
     if d <= 2 then
       if cur.Y > dest.Y + 1.0 then
-        if prevDescendY and cur.Y >= prevDescendY - 0.05 then
+        if prevDescendT == nil then prevDescendT = nowT; prevDescendY = cur.Y end
+        if cur.Y < prevDescendY - 0.01 then
+          prevDescendY = cur.Y
+          prevDescendT = nowT
+        end
+        if nowT - prevDescendT > 0.9 then
           if type(_G.RB.log) == "function" then _G.RB.log("travel: descend clamped at Y=" .. string.format("%.0f", cur.Y) .. " (dest Y=" .. string.format("%.0f", dest.Y) .. ") - abort") end
           return finish(false)
         end
-        prevDescendY = cur.Y
         local ny = math.max(dest.Y, cur.Y - 40 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
       end
     else
+      prevDescendT = nil
+      prevDescendY = nil
       local dir = to / d
       local sp = 140
       if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
@@ -2517,6 +2536,7 @@ local function travelToPos(dest, speed)
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
   local prevDescendY = nil
+  local prevDescendT = nil
   local lastTouchT = os.clock()
   local function attackedNow()
     local hhN = hum()
@@ -2592,17 +2612,23 @@ local function travelToPos(dest, speed)
     local d = to.Magnitude
     if d <= 2 then
       if cur.Y > dest.Y + 1.0 then
-        if prevDescendY and cur.Y >= prevDescendY - 0.05 then
+        if prevDescendT == nil then prevDescendT = nowT; prevDescendY = cur.Y end
+        if cur.Y < prevDescendY - 0.01 then
+          prevDescendY = cur.Y
+          prevDescendT = nowT
+        end
+        if nowT - prevDescendT > 0.9 then
           if type(_G.RB.log) == "function" then _G.RB.log("travel: descend clamped at Y=" .. string.format("%.0f", cur.Y) .. " (dest Y=" .. string.format("%.0f", dest.Y) .. ") - abort") end
           return finish(false)
         end
-        prevDescendY = cur.Y
         local ny = math.max(dest.Y, cur.Y - 40 * dt)
         pcall(function() rr.CFrame = CFrame.new(cur.X, ny, cur.Z) * (rr.CFrame - rr.CFrame.Position) end)
       else
         return finish(true)
       end
     else
+      prevDescendT = nil
+      prevDescendY = nil
       local dir = to / d
       local sp = 140
       if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
@@ -3080,12 +3106,6 @@ local function gatherRaw(name)
               local cmax = tonumber(cc:GetAttribute("CarryMax")) or 2
               if carN > 0 then
                 if carN >= cmax then depositHeld(); return true end
-                if (_G.RB_GATHER_FILL or 0) < 2 then
-                  _G.RB_GATHER_FILL = (_G.RB_GATHER_FILL or 0) + 1
-                  local okR = gatherRaw(name)
-                  _G.RB_GATHER_FILL = _G.RB_GATHER_FILL - 1
-                  return okR
-                end
                 return true
               end
             end
@@ -4878,8 +4898,14 @@ def lua_literal(o):
 def main():
     with open(FEATURES_FILE, "w", encoding="utf-8") as f:
         json.dump(FEATURES, f, ensure_ascii=False, indent=1)
-    with open(os.path.join(HERE, "features.lua"), "w", encoding="utf-8") as f:
+    os.makedirs(os.path.join(HERE, "games"), exist_ok=True)
+    with open(os.path.join(HERE, "games", PLACE + ".lua"), "w", encoding="utf-8") as f:
         f.write("return {features=" + lua_literal(FEATURES) + "}\n")
+    with open(os.path.join(HERE, "games", PLACE + ".json"), "w", encoding="utf-8") as f:
+        json.dump(FEATURES, f, ensure_ascii=False, indent=1)
+    if PLACE == DEFAULT_PLACE:
+        with open(os.path.join(HERE, "features.lua"), "w", encoding="utf-8") as f:
+            f.write("return {features=" + lua_literal(FEATURES) + "}\n")
     try:
         with open(COMMANDS, encoding="utf-8") as f:
             cmds = json.load(f)
@@ -4888,7 +4914,7 @@ def main():
     except Exception:
         cmds = []
     nid = max([int(c.get("id") or 0) for c in cmds] + [int(time.time())]) + 1
-    cmds.append({"id": nid, "kind": "ui", "features": FEATURES})
+    cmds.append({"id": nid, "kind": "ui", "place": PLACE, "features": FEATURES})
     if len(cmds) > 500:
         cmds = cmds[-500:]
     tmp = COMMANDS + ".tmp"
