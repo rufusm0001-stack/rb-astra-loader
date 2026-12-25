@@ -48,6 +48,51 @@ local function invNow()
   end
   return inv
 end
+local function gatherSelectedKey()
+  if type(getrenv) == "function" then
+    local ok, env = pcall(getrenv)
+    local g = ok and type(env) == "table" and env._G
+    if type(g) == "table" and type(g.GatherSelected) == "function" then
+      local ok2, v = pcall(g.GatherSelected)
+      if ok2 then return v end
+    end
+  end
+end
+local function pressSlot(i)
+  local kcs = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine }
+  local kc = kcs[i]
+  if not kc then return false end
+  local VIM = game:GetService("VirtualInputManager")
+  pcall(function() VIM:SendKeyEvent(true, kc, false, game) end)
+  task.wait(0.06)
+  pcall(function() VIM:SendKeyEvent(false, kc, false, game) end)
+  task.wait(0.22)
+  return true
+end
+local function hotbarSlotOf(key)
+  local ord = _G.RB_HOTBAR_ORDER
+  if type(ord) == "table" then
+    for i, k in ipairs(ord) do if tostring(k) == tostring(key) then return i end end
+  end
+  local inv = invNow()
+  if type(inv) == "table" then
+    for i, e in ipairs(inv) do if type(e) == "table" and tostring(e.key) == tostring(key) then return i end end
+  end
+  return nil
+end
+local function selectHotbarKey(key)
+  if not key then return false end
+  if gatherSelectedKey() == key then return true end
+  local slotN = hotbarSlotOf(key)
+  if slotN then
+    pressSlot(slotN)
+    task.wait(0.1)
+    if gatherSelectedKey() == key then return true end
+  end
+  local c = char()
+  if c and tostring(c:GetAttribute("Held") or "") == key then return true end
+  return false
+end
 local function combatAttack()
   local gg = gameGlobals()
   if type(gg.CombatAttack) == "function" then
@@ -172,7 +217,11 @@ local function travelTo(dest, speed)
   local hpStart = hhStart and hhStart.Health or nil
   local params = RaycastParams.new()
   params.FilterType = Enum.RaycastFilterType.Exclude
-  params.FilterDescendantsInstances = { r0.Parent }
+  do
+    local ex = { r0.Parent }
+    for _, nm in ipairs({ "PlanetLife", "Drops" }) do local f = workspace:FindFirstChild(nm); if f then ex[#ex + 1] = f end end
+    params.FilterDescendantsInstances = ex
+  end
   local maxT = r0.Position.Y
   local rayTop = math.max(r0.Position.Y, dest.Y) + 1200
   local flatTot = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z).Magnitude
@@ -184,7 +233,7 @@ local function travelTo(dest, speed)
     local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
-  local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
+  local cruiseY = math.max(dest.Y + 3, maxT + 3)
   local lastT = os.clock()
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
@@ -392,11 +441,17 @@ local function equipGatherTool(kind)
     task.wait(0.25)
   end
   if best then
-    for _ = 1, 4 do
-      pcall(function() Gather:FireServer("hold", best) end)
-      task.wait(0.16)
-      c = char()
-      if c and tostring(c:GetAttribute("Held") or "") == best then break end
+    if type(_G.RB_ENSURE_HOTBAR) == "function" then pcall(_G.RB_ENSURE_HOTBAR) end
+    local sel = selectHotbarKey(best)
+    task.wait(0.12)
+    c = char()
+    if not (sel and c and tostring(c:GetAttribute("Held") or "") == best) then
+      for _ = 1, 4 do
+        pcall(function() Gather:FireServer("hold", best) end)
+        task.wait(0.16)
+        c = char()
+        if c and tostring(c:GetAttribute("Held") or "") == best then break end
+      end
     end
   end
 end
@@ -553,7 +608,8 @@ _G.RB_T_farm_gather = task.spawn(function()
           standDist = math.clamp((reach or 4) - 1.0, 2.5, 5)
         end
         local stand = pos + node.cf.LookVector * standDist
-        stand = Vector3.new(stand.X, pos.Y + 3, stand.Z)
+        local gyS = groundYAt(stand.X, stand.Z, pos.Y + 10)
+        stand = Vector3.new(stand.X, (gyS or pos.Y) + 2.5, stand.Z)
         local rr = hrp()
         local dH = 999
         if rr then
@@ -2412,7 +2468,11 @@ local function travelToPos(dest, speed)
   local hpStart = hhStart and hhStart.Health or nil
   local params = RaycastParams.new()
   params.FilterType = Enum.RaycastFilterType.Exclude
-  params.FilterDescendantsInstances = { r0.Parent }
+  do
+    local ex = { r0.Parent }
+    for _, nm in ipairs({ "PlanetLife", "Drops" }) do local f = workspace:FindFirstChild(nm); if f then ex[#ex + 1] = f end end
+    params.FilterDescendantsInstances = ex
+  end
   local maxT = r0.Position.Y
   local rayTop = math.max(r0.Position.Y, dest.Y) + 1200
   local flatTot = Vector3.new(dest.X - r0.Position.X, 0, dest.Z - r0.Position.Z).Magnitude
@@ -2424,7 +2484,7 @@ local function travelToPos(dest, speed)
     local hit = workspace:Raycast(Vector3.new(x, rayTop, z), Vector3.new(0, -3000, 0), params)
     if hit and hit.Position.Y > maxT then maxT = hit.Position.Y end
   end
-  local cruiseY = math.max(r0.Position.Y, dest.Y + 8, maxT + 12)
+  local cruiseY = math.max(dest.Y + 3, maxT + 3)
   local lastT = os.clock()
   local lastDbg = 0
   local progPos, progT = r0.Position, os.clock()
@@ -2813,6 +2873,51 @@ local function toolScore(key, kind)
   elseif name:find("copper") then sc = sc + 1 end
   return sc
 end
+local function gatherSelectedKey()
+  if type(getrenv) == "function" then
+    local ok, env = pcall(getrenv)
+    local g = ok and type(env) == "table" and env._G
+    if type(g) == "table" and type(g.GatherSelected) == "function" then
+      local ok2, v = pcall(g.GatherSelected)
+      if ok2 then return v end
+    end
+  end
+end
+local function pressSlot(i)
+  local kcs = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine }
+  local kc = kcs[i]
+  if not kc then return false end
+  local VIM = game:GetService("VirtualInputManager")
+  pcall(function() VIM:SendKeyEvent(true, kc, false, game) end)
+  task.wait(0.06)
+  pcall(function() VIM:SendKeyEvent(false, kc, false, game) end)
+  task.wait(0.22)
+  return true
+end
+local function hotbarSlotOf(key)
+  local ord = _G.RB_HOTBAR_ORDER
+  if type(ord) == "table" then
+    for i, k in ipairs(ord) do if tostring(k) == tostring(key) then return i end end
+  end
+  local inv = invNow()
+  if type(inv) == "table" then
+    for i, e in ipairs(inv) do if type(e) == "table" and tostring(e.key) == tostring(key) then return i end end
+  end
+  return nil
+end
+local function selectHotbarKey(key)
+  if not key then return false end
+  if gatherSelectedKey() == key then return true end
+  local slotN = hotbarSlotOf(key)
+  if slotN then
+    pressSlot(slotN)
+    task.wait(0.1)
+    if gatherSelectedKey() == key then return true end
+  end
+  local c = plr.Character
+  if c and tostring(c:GetAttribute("Held") or "") == key then return true end
+  return false
+end
 local function bestToolKey(kind)
   local inv = invKeys()
   local best, bestS = nil, 0
@@ -2829,6 +2934,12 @@ local function equipToolKind(kind)
   if c and (tonumber(c:GetAttribute("Carrying")) or 0) > 0 then
     pcall(function() Gather:FireServer("drop", true) end)
     task.wait(0.25)
+  end
+  if type(_G.RB_ENSURE_HOTBAR) == "function" then pcall(_G.RB_ENSURE_HOTBAR) end
+  if selectHotbarKey(key) then
+    task.wait(0.15)
+    c = plr.Character
+    if c and tostring(c:GetAttribute("Held") or "") == key then return key end
   end
   for attempt = 1, 4 do
     pcall(function() Gather:FireServer("hold", key) end)
@@ -2880,7 +2991,7 @@ local function nearestNode(kind, wantVariant)
       end
     end
   end
-  return best or bestAny
+  return bestAny
 end
 local function itemNorm(s) return string.lower(tostring(s or "")):gsub("%s+", "") end
 local function gatherRaw(name)
@@ -2953,7 +3064,8 @@ local function gatherRaw(name)
     elseif kind == "crystal" then standDist = math.clamp(ext + 2.0, 3.0, math.min(8, reachN + 4))
     elseif kind == "fiber" or kind == "food" or kind == "crop" or kind == "bush" then standDist = 3.0 end
     local stand = npos + best.node.cf.LookVector * standDist
-    stand = Vector3.new(stand.X, npos.Y + 3, stand.Z)
+    local gyS = groundYAt(stand.X, stand.Z, npos.Y + 10)
+    stand = Vector3.new(stand.X, (gyS or npos.Y) + 2.5, stand.Z)
     local rr0 = root()
     local dH = 999
     if rr0 then dH = Vector3.new(stand.X - rr0.Position.X, 0, stand.Z - rr0.Position.Z).Magnitude end
@@ -3738,8 +3850,10 @@ local function ensureHotbar()
     local same = (#fresh == #order)
     if same then for i = 1, #order do if fresh[i] ~= order[i] then same = false break end end end
     if not same then pcall(function() Gather:FireServer("order", order) end); task.wait(0.25) end
+    _G.RB_HOTBAR_ORDER = order
   end
 end
+_G.RB_ENSURE_HOTBAR = ensureHotbar
 local function autoUpgradeStation(station, targetLv)
   for up = 1, 4 do
     local info = stationUpgradeInfo(station)
