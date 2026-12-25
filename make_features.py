@@ -3787,37 +3787,7 @@ end)
 """,
     onDisable=r"if _G.RB_T_best_armour then pcall(task.cancel, _G.RB_T_best_armour) _G.RB_T_best_armour = nil end")
 
-add(id="base_set", type="button", tab="GEAR", label="Set farm base = my position",
-    description="Records your current position as the base spot; stations (Building Table, Crafting Table, Forge, Blacksmith) are kept/built within 300 studs of it",
-    onClick=COMMON + r"""
-local r = hrp()
-if r then
-  _G.RB_BASE_POS = { x = r.Position.X, y = r.Position.Y, z = r.Position.Z }
-  if type(_G.RB.log) == "function" then _G.RB.log(("base set: %.0f, %.0f, %.0f"):format(r.Position.X, r.Position.Y, r.Position.Z)) end
-else
-  if type(_G.RB.log) == "function" then _G.RB.log("base: no character") end
-end
-""")
-
-add(id="gear_base_build", type="toggle", tab="GEAR", label="Build base stations within 300 studs",
-    description="Runs on its own: if Building Table / Crafting Table / Forge / Blacksmith is missing within 300 studs of the base, places the plan and feeds Log/Big Stone/materials automatically (set base first)", default=True,
-    onEnable=GEAR_TIERS_CODE + r"""
-_G.RB_CFG_BASE_BUILD = true
-if _G.RB_T_base_build then pcall(task.cancel, _G.RB_T_base_build); _G.RB_T_base_build = nil end
-_G.RB_T_base_build = task.spawn(function()
-  while true do
-    if _G.RB_CFG_BASE_BUILD == false then break end
-    local ok, err = xpcall(ensureBaseStations, debug.traceback)
-    if not ok and type(_G.RB.log) == "function" then _G.RB.log("base build ERROR: " .. tostring(err):sub(1, 200)) end
-    task.wait(5)
-  end
-end)
-""",
-    onDisable=r"if _G.RB_T_base_build then pcall(task.cancel, _G.RB_T_base_build); _G.RB_T_base_build = nil end _G.RB_CFG_BASE_BUILD = false")
-
-add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
-    description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
-    onEnable=GEAR_TIERS_CODE + r"""
+GEAR_MAIN_BODY = r"""
 for _, t in ipairs(_G.RB_GEAR_RUNNERS or {}) do pcall(task.cancel, t) end
 _G.RB_GEAR_RUNNERS = {}
 for _, tn in ipairs({ "RB_T_gear_auto", "RB_T_farm_gather", "RB_T_farm_drops", "RB_T_farm_prompts", "RB_T_build_feed", "RB_T_build_place", "RB_T_build_upgrade", "RB_T_auto_food" }) do
@@ -4340,7 +4310,39 @@ local function gearMain()
     end
   end
 end
-_G.RB_GEAR_API = { gatherRaw = gatherRaw, ensureItem = function(k, d, q) return ensureItem(k, d or 0, q or 1) end, upgradeStation = upgradeStation, tpTo = tpTo, invCount = invCount, stationModel = stationModel, nearestNode = nearestNode, equipPickaxe = equipPickaxe, travelToPos = travelToPos }
+"""
+
+add(id="base_set", type="button", tab="GEAR", label="Set farm base = my position",
+    description="Records your current position as the base spot; stations (Building Table, Crafting Table, Forge, Blacksmith) are kept/built within 300 studs of it",
+    onClick=COMMON + r"""
+local r = hrp()
+if r then
+  _G.RB_BASE_POS = { x = r.Position.X, y = r.Position.Y, z = r.Position.Z }
+  if type(_G.RB.log) == "function" then _G.RB.log(("base set: %.0f, %.0f, %.0f"):format(r.Position.X, r.Position.Y, r.Position.Z)) end
+else
+  if type(_G.RB.log) == "function" then _G.RB.log("base: no character") end
+end
+""")
+
+add(id="gear_base_build", type="toggle", tab="GEAR", label="Build base stations within 300 studs",
+    description="Runs on its own: if Building Table / Crafting Table / Forge / Blacksmith is missing within 300 studs of the base, places the plan and feeds Log/Big Stone/materials automatically (set base first)", default=True,
+    onEnable=GEAR_TIERS_CODE + GEAR_MAIN_BODY + r"""
+_G.RB_CFG_BASE_BUILD = true
+if _G.RB_T_base_build then pcall(task.cancel, _G.RB_T_base_build); _G.RB_T_base_build = nil end
+_G.RB_T_base_build = task.spawn(function()
+  while true do
+    if _G.RB_CFG_BASE_BUILD == false then break end
+    local ok, err = xpcall(ensureBaseStations, debug.traceback)
+    if not ok and type(_G.RB.log) == "function" then _G.RB.log("base build ERROR: " .. tostring(err):sub(1, 200)) end
+    task.wait(5)
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_base_build then pcall(task.cancel, _G.RB_T_base_build); _G.RB_T_base_build = nil end _G.RB_CFG_BASE_BUILD = false")
+
+add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
+    description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
+    onEnable=GEAR_TIERS_CODE + GEAR_MAIN_BODY + r"""_G.RB_GEAR_API = { gatherRaw = gatherRaw, ensureItem = function(k, d, q) return ensureItem(k, d or 0, q or 1) end, upgradeStation = upgradeStation, tpTo = tpTo, invCount = invCount, stationModel = stationModel, nearestNode = nearestNode, equipPickaxe = equipPickaxe, travelToPos = travelToPos }
 _G.RB_GEAR_RUNNERS = _G.RB_GEAR_RUNNERS or {}
 _G.RB_T_gear_auto = task.spawn(function()
   local ok, err = xpcall(gearMain, debug.traceback)
