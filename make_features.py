@@ -690,9 +690,9 @@ _G.RB_T_farm_gather = task.spawn(function()
                   local tp2 = nd.cf.Position
                   dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + nd.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
                   if gg and type(gg.GatherHit) == "function" then
-                    pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy)
+                    pcall(gg.GatherHit, math.clamp(tonumber(_G.RB_CFG_HITPOWER) or 3, 1, 5), dummy)
                   else
-                    pcall(function() Gather:FireServer("hit", nd.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
+                    pcall(function() Gather:FireServer("hit", nd.id, math.clamp(tonumber(_G.RB_CFG_HITPOWER) or 3, 1, 5)) end)
                   end
                   hitsDone = hitsDone + 1
                   did = did + 1
@@ -795,7 +795,7 @@ add(id="farm_gather_delay", type="slider", tab="FARM", label="Gather delay (ms)"
     onChange=r"_G.RB_CFG_GATHER_DELAY = _G.RB_LAST_VALUE")
 
 add(id="farm_hit_power", type="slider", tab="FARM", label="Hit power arg",
-    description="Third argument sent to Gather hit (1-20)", min=1, max=20, step=1, default=3,
+    description="Third argument sent to Gather hit (1-5; server ignores >5)", min=1, max=5, step=1, default=3,
     onChange=r"_G.RB_CFG_HITPOWER = _G.RB_LAST_VALUE")
 
 sect("FARM", "Drops")
@@ -1834,7 +1834,7 @@ _G.RB_T_build_feed = task.spawn(function()
           end
           if best then
             travelTo(best.node.cf.Position + Vector3.new(0, 4, 0))
-            pcall(function() Gather:FireServer("hit", best.node.id, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
+            pcall(function() Gather:FireServer("hit", best.node.id, math.clamp(tonumber(_G.RB_CFG_HITPOWER) or 3, 1, 5)) end)
           end
         end
       end
@@ -3162,9 +3162,9 @@ local function gatherRaw(name)
                 local tp2 = tgt.node.cf.Position
                 dummy.CFrame = CFrame.lookAt(tp2 + Vector3.new(0, 2, 0) + tgt.node.cf.LookVector * 1.5, tp2 + Vector3.new(0, 2, 0))
                 if type(gg.GatherHit) == "function" then
-                  pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy)
+                  pcall(gg.GatherHit, math.clamp(tonumber(_G.RB_CFG_HITPOWER) or 3, 1, 5), dummy)
                 else
-                  pcall(function() Gather:FireServer("hit", tid, tonumber(_G.RB_CFG_HITPOWER) or 3) end)
+                  pcall(function() Gather:FireServer("hit", tid, math.clamp(tonumber(_G.RB_CFG_HITPOWER) or 3, 1, 5)) end)
                 end
                 hitsDone = hitsDone + 1
                 did = did + 1
@@ -3429,7 +3429,7 @@ local function lightForge(fo)
             pcall(function() GatherHit = nil end)
             local okg, gg = pcall(getrenv)
             gg = okg and type(gg) == "table" and gg._G or nil
-            if gg and type(gg.GatherHit) == "function" then pcall(gg.GatherHit, tonumber(_G.RB_CFG_HITPOWER) or 3, dummy) end
+            if gg and type(gg.GatherHit) == "function" then pcall(gg.GatherHit, math.clamp(tonumber(_G.RB_CFG_HITPOWER) or 3, 1, 5), dummy) end
             task.wait(0.035)
           end
           dummy:Destroy()
