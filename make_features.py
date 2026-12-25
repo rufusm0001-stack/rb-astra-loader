@@ -3990,6 +3990,36 @@ local function fleeToTownHall()
   end
   return true
 end
+local function takeJob(jobName)
+  if tostring(plr:GetAttribute("Job") or "") == tostring(jobName) then return true end
+  local Jobs = RS:WaitForChild("Remotes"):WaitForChild("Jobs")
+  local jp, jpd = nil, 1e9
+  for _, d in ipairs(workspace:GetDescendants()) do
+    if d:IsA("ProximityPrompt") and string.lower(tostring(d.ActionText or "")):find("pick a job") then
+      local pp = gpPos(d)
+      if pp then
+        local r0 = root()
+        local dd = r0 and (pp - r0.Position).Magnitude or 1e9
+        if dd < jpd then jpd, jp = dd, pp end
+      end
+    end
+  end
+  if jp and jpd > 10 then
+    if not travelToPos(Vector3.new(jp.X, jp.Y + 3, jp.Z)) then
+      local r0 = root()
+      if r0 and jpd < 400 then r0.CFrame = CFrame.new(Vector3.new(jp.X, jp.Y + 3, jp.Z)) end
+    end
+    task.wait(0.25)
+  end
+  pcall(function() Jobs:FireServer("take", jobName) end)
+  if type(_G.RB.log) == "function" then _G.RB.log("gear: taking job " .. tostring(jobName) .. " (was " .. tostring(plr:GetAttribute("Job")) .. ")") end
+  for _ = 1, 15 do
+    if tostring(plr:GetAttribute("Job") or "") == tostring(jobName) then return true end
+    task.wait(0.2)
+  end
+  if type(_G.RB.log) == "function" then _G.RB.log("gear: job change to " .. tostring(jobName) .. " failed (have " .. tostring(plr:GetAttribute("Job")) .. ")") end
+  return false
+end
 local function findBuildTest()
   local roots = {}
   pcall(function() if gethui then roots[#roots + 1] = gethui() end end)
@@ -4147,6 +4177,10 @@ local function ensureBaseStations()
         feedPlanModel(plan)
       else
         if type(_G.RB.log) == "function" then _G.RB.log("base: no " .. stName .. " within 300 - building it") end
+        if not takeJob("Engineer") then
+          if type(_G.RB.log) == "function" then _G.RB.log("base: need Engineer job to place " .. stName) end
+          return
+        end
         if placeStation(stName, base) then
           local _, newPlan = nearStation(stName, base, 300)
           if newPlan then feedPlanModel(newPlan) end
