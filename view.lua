@@ -1,6 +1,6 @@
 -- view.lua — adapter: loads skin.lua (UI framework) and wires _G.RB_FEATURES into its pages.
 -- Feature spec: { id, type = toggle|slider|range|dropdown|pill|button|section|keybind|theme,
---   tab = FARM|COMBAT|PLAYER|BUILD|TRAITS|GEAR|TELEPORT, label, description, default, value,
+--   tab = FARM|COMBAT|PLAYER|MOVEMENT|EXPLOIT|BUILD|GEAR|TRAITS|TELEPORT|ESP, label, description, default, value,
 --   min, max, step, options, onEnable, onDisable, onChange, onClick, code }
 -- Action code runs via loadstring; _G.RB_LAST_VALUE holds the control value.
 
@@ -61,10 +61,14 @@ if not api then
 end
 
 local ALIVE = true
-local PAGES = { "Farm", "Combat", "Player", "Build", "Traits", "Gear", "Teleport", "ESP" }
+local PAGES = {
+  "Autofarm", "Combat", "Player", "Movement", "Exploit",
+  "Build", "Gear", "Traits", "Teleport", "ESP",
+}
 local ALIAS = {
-  FARM = "Farm", COMBAT = "Combat", PLAYER = "Player", BUILD = "Build",
-  TRAITS = "Traits", GEAR = "Gear", TELEPORT = "Teleport", ESP = "ESP",
+  FARM = "Autofarm", AUTOFARM = "Autofarm", COMBAT = "Combat", PLAYER = "Player",
+  MOVEMENT = "Movement", CFRAME = "Movement", WALKSPEED = "Movement", EXPLOIT = "Exploit",
+  BUILD = "Build", GEAR = "Gear", TRAITS = "Traits", TELEPORT = "Teleport", ESP = "ESP",
 }
 
 local function runAction(code, value)
@@ -78,7 +82,7 @@ end
 
 local function pageOf(f)
   local t = tostring(f.tab or f.category or "FARM"):upper()
-  return ALIAS[t] or "Farm"
+  return ALIAS[t] or "Autofarm"
 end
 
 local function addFeatureControl(f)
