@@ -333,19 +333,24 @@ local function travelTo(dest, speed)
       else
         return finish(true)
       end
-    elseif cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
-      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local dir = to / d
       local sp = 140
       if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
       local step = math.min(d, sp * dt)
       local nx0, nz0 = cur.X + dir.X * step, cur.Z + dir.Z * step
-      local targetY = cruiseY
-      if nowT - lastTouchT > 2 then
-        local gh = workspace:Raycast(Vector3.new(nx0, cur.Y + 40, nz0), Vector3.new(0, -200, 0))
-        if gh then targetY = gh.Position.Y + 1.5; lastTouchT = nowT end
+      local targetY = cur.Y
+      local gh = workspace:Raycast(Vector3.new(nx0, cur.Y + 220, nz0), Vector3.new(0, -700, 0), params)
+      if gh then
+        local gy = gh.Position.Y
+        if nowT - lastTouchT > 2 then
+          targetY = gy + 1.5
+          lastTouchT = nowT
+        else
+          targetY = gy + 5
+        end
+        if targetY > cur.Y + 14 then targetY = cur.Y + 14 end
+        if targetY < cur.Y - 14 then targetY = cur.Y - 14 end
       end
       local np = Vector3.new(nx0, targetY, nz0)
       pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
@@ -2595,19 +2600,24 @@ local function travelToPos(dest, speed)
       else
         return finish(true)
       end
-    elseif cur.Y < cruiseY - 0.5 then
-      local np = Vector3.new(cur.X, math.min(cruiseY, cur.Y + 220 * dt), cur.Z)
-      pcall(function() rr.CFrame = CFrame.new(np) * (rr.CFrame - rr.CFrame.Position) end)
     else
       local dir = to / d
       local sp = 140
       if d < 10 then sp = 28 elseif d < 28 then sp = 45 end
       local step = math.min(d, sp * dt)
       local nx0, nz0 = cur.X + dir.X * step, cur.Z + dir.Z * step
-      local targetY = cruiseY
-      if nowT - lastTouchT > 2 then
-        local gh = workspace:Raycast(Vector3.new(nx0, cur.Y + 40, nz0), Vector3.new(0, -200, 0))
-        if gh then targetY = gh.Position.Y + 1.5; lastTouchT = nowT end
+      local targetY = cur.Y
+      local gh = workspace:Raycast(Vector3.new(nx0, cur.Y + 220, nz0), Vector3.new(0, -700, 0), params)
+      if gh then
+        local gy = gh.Position.Y
+        if nowT - lastTouchT > 2 then
+          targetY = gy + 1.5
+          lastTouchT = nowT
+        else
+          targetY = gy + 5
+        end
+        if targetY > cur.Y + 14 then targetY = cur.Y + 14 end
+        if targetY < cur.Y - 14 then targetY = cur.Y - 14 end
       end
       local np = Vector3.new(nx0, targetY, nz0)
       pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
