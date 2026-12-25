@@ -93,6 +93,16 @@ local function selectHotbarKey(key)
   if c and tostring(c:GetAttribute("Held") or "") == key then return true end
   return false
 end
+local function clearHotbarSelection()
+  local cur = gatherSelectedKey()
+  if cur ~= nil then
+    local slotN = hotbarSlotOf(cur)
+    if slotN then pressSlot(slotN); task.wait(0.1) end
+    if gatherSelectedKey() ~= nil then
+      for _ = 1, 2 do pcall(function() Gather:FireServer("hold", nil) end); task.wait(0.12) end
+    end
+  end
+end
 local function combatAttack()
   local gg = gameGlobals()
   if type(gg.CombatAttack) == "function" then
@@ -439,6 +449,10 @@ local function equipGatherTool(kind)
   if c and (tonumber(c:GetAttribute("Carrying")) or 0) > 0 then
     pcall(function() Gather:FireServer("drop", true) end)
     task.wait(0.25)
+  end
+  if kind == "tree" and not best then
+    clearHotbarSelection()
+    return
   end
   if best then
     if type(_G.RB_ENSURE_HOTBAR) == "function" then pcall(_G.RB_ENSURE_HOTBAR) end
@@ -2918,6 +2932,16 @@ local function selectHotbarKey(key)
   if c and tostring(c:GetAttribute("Held") or "") == key then return true end
   return false
 end
+local function clearHotbarSelection()
+  local cur = gatherSelectedKey()
+  if cur ~= nil then
+    local slotN = hotbarSlotOf(cur)
+    if slotN then pressSlot(slotN); task.wait(0.1) end
+    if gatherSelectedKey() ~= nil then
+      for _ = 1, 2 do pcall(function() Gather:FireServer("hold", nil) end); task.wait(0.12) end
+    end
+  end
+end
 local function bestToolKey(kind)
   local inv = invKeys()
   local best, bestS = nil, 0
@@ -3086,7 +3110,9 @@ local function gatherRaw(name)
       task.wait(0.08)
       if kind == "tree" or kind == "rock" or kind == "ore" or kind == "crystal" then
         if kind == "rock" or kind == "ore" or kind == "crystal" then equipPickaxe()
-        elseif kind == "tree" then equipToolKind("axe") end
+        elseif kind == "tree" then
+          if bestToolKey("axe") then equipToolKind("axe") else clearHotbarSelection() end
+        end
         local gg = _G
         if type(getrenv) == "function" then local ok, env = pcall(getrenv); if ok and type(env) == "table" and type(env._G) == "table" then gg = env._G end end
         local dummy = Instance.new("Part")
@@ -3116,6 +3142,11 @@ local function gatherRaw(name)
         end
         local hitBudget, lastHitT, hitsDone = 0, os.clock(), 0
         while hitsDone < 500 do
+          local hhG = hum()
+          if hhG and hhG.MaxHealth > 0 and (hhG.Health / hhG.MaxHealth) < 0.32 then
+            if type(_G.RB.log) == "function" then _G.RB.log("gather: low HP - breaking off") end
+            break
+          end
           if (invCount(name) or 0) > invStart then break end
           local nowH = os.clock()
           hitBudget = math.min(hitBudget + (nowH - lastHitT), 0.4)
@@ -3899,6 +3930,50 @@ local function autoUpgradeStation(station, targetLv)
   local info3 = stationUpgradeInfo(station)
   return info3 and info3.level >= targetLv
 end
+local function townHallPos()
+  local ths = workspace:FindFirstChild("TownHalls")
+  if not ths then return nil end
+  for _, m in ipairs(ths:GetDescendants()) do
+    local bp = nil
+    if m:IsA("Model") then bp = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart") end
+    if not bp and m:IsA("BasePart") then bp = m end
+    if bp then return bp.Position end
+  end
+end
+local function fleeToTownHall()
+  local th = townHallPos()
+  local r0 = root()
+  if not th or not r0 then return false end
+  pcall(function() r0.Anchored = false end)
+  local safeY = math.max(r0.Position.Y, th.Y) + 60
+  local t0 = os.clock()
+  while os.clock() - t0 < 6 do
+    local r = root(); if not r then break end
+    if r.Position.Y >= safeY then break end
+    local p = r.Position
+    pcall(function() r.CFrame = CFrame.new(p.X, math.min(safeY, p.Y + 8), p.Z) * (r.CFrame - r.CFrame.Position) end)
+    task.wait(0.05)
+  end
+  t0 = os.clock()
+  while os.clock() - t0 < 8 do
+    local r = root(); if not r then break end
+    local p = r.Position
+    local fl = Vector3.new(th.X - p.X, 0, th.Z - p.Z)
+    if fl.Magnitude < 6 then break end
+    local d2 = fl.Unit
+    pcall(function() r.CFrame = CFrame.new(p + d2 * math.min(fl.Magnitude, 5.5)) * (r.CFrame - r.CFrame.Position) end)
+    task.wait(0.05)
+  end
+  t0 = os.clock()
+  while os.clock() - t0 < 6 do
+    local r = root(); if not r then break end
+    local p = r.Position
+    if p.Y <= th.Y + 4 then break end
+    pcall(function() r.CFrame = CFrame.new(p.X, math.max(th.Y + 4, p.Y - 5.5), p.Z) * (r.CFrame - r.CFrame.Position) end)
+    task.wait(0.05)
+  end
+  return true
+end
 local function gearMain()
   local t = tierKey()
   _G.RB_ABORT = false
@@ -3914,7 +3989,11 @@ local function gearMain()
       local ch = plr.Character
       local hh = ch and ch:FindFirstChildOfClass("Humanoid")
       if hh and hh.MaxHealth > 0 and (hh.Health / hh.MaxHealth) < 0.35 then
-        if type(_G.RB.log) == "function" then _G.RB.log("gear auto: PAUSED low HP (" .. math.floor(hh.Health) .. "/" .. math.floor(hh.MaxHealth) .. ") - eat/heal first") end
+        if type(_G.RB.log) == "function" then _G.RB.log("gear auto: low HP (" .. math.floor(hh.Health) .. "/" .. math.floor(hh.MaxHealth) .. ") - fleeing to Town Hall") end
+        for _, k in ipairs({ "RB_T_farm_gather", "RB_T_farm_drops", "RB_T_farm_prompts" }) do
+          if _G[k] then pcall(task.cancel, _G[k]); _G[k] = nil end
+        end
+        pcall(fleeToTownHall)
         break
       end
     end
@@ -3925,6 +4004,20 @@ local function gearMain()
     end
     passes = passes + 1
     pcall(autoGear)
+    do
+      local noPick = not (hasItem("StonePickaxe") or hasItem("CopperPickaxe") or hasItem("IronPickaxe") or hasItem("CrystalPickaxe") or hasItem("SteelPickaxe"))
+      local noAxe = not (hasItem("StoneAxe") or hasItem("CopperAxe") or hasItem("IronAxe") or hasItem("CrystalAxe") or hasItem("SteelAxe"))
+      if noPick then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear: no pickaxe - crafting StonePickaxe first") end
+        ensureItem("StonePickaxe", 0, 1)
+        ensureHotbar()
+      end
+      if noAxe then
+        if type(_G.RB.log) == "function" then _G.RB.log("gear: no axe - crafting StoneAxe first (wood)") end
+        ensureItem("StoneAxe", 0, 1)
+        ensureHotbar()
+      end
+    end
     local blockTierLoop = false
     if t == "Tier 4" then
       if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: ensuring CrystalPickaxe (auto-upgrade Blacksmith) + recipe mats") end
