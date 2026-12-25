@@ -3800,8 +3800,20 @@ end
 """)
 
 add(id="gear_base_build", type="toggle", tab="GEAR", label="Build base stations within 300 studs",
-    description="With gear auto: if Building Table / Crafting Table / Forge / Blacksmith is missing within 300 studs of the base, places the plan and feeds Log/Big Stone/materials automatically", default=True,
-    onEnable=r"_G.RB_CFG_BASE_BUILD = true", onDisable=r"_G.RB_CFG_BASE_BUILD = false")
+    description="Runs on its own: if Building Table / Crafting Table / Forge / Blacksmith is missing within 300 studs of the base, places the plan and feeds Log/Big Stone/materials automatically (set base first)", default=True,
+    onEnable=GEAR_TIERS_CODE + r"""
+_G.RB_CFG_BASE_BUILD = true
+if _G.RB_T_base_build then pcall(task.cancel, _G.RB_T_base_build); _G.RB_T_base_build = nil end
+_G.RB_T_base_build = task.spawn(function()
+  while true do
+    if _G.RB_CFG_BASE_BUILD == false then break end
+    local ok, err = xpcall(ensureBaseStations, debug.traceback)
+    if not ok and type(_G.RB.log) == "function" then _G.RB.log("base build ERROR: " .. tostring(err):sub(1, 200)) end
+    task.wait(5)
+  end
+end)
+""",
+    onDisable=r"if _G.RB_T_base_build then pcall(task.cancel, _G.RB_T_base_build); _G.RB_T_base_build = nil end _G.RB_CFG_BASE_BUILD = false")
 
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
@@ -4141,7 +4153,8 @@ local function feedPlanModel(model)
           local c0 = plr.Character
           local carrying = c0 and tonumber(c0:GetAttribute("Carrying")) or 0
           if (carrying or 0) <= 0 then
-            gatherRaw(key)
+            local okG = gatherRaw(key)
+            if type(_G.RB.log) == "function" then _G.RB.log("feed: gather " .. tostring(key) .. " ok=" .. tostring(okG) .. " carrying=" .. tostring(plr.Character and plr.Character:GetAttribute("Carrying"))) end
             task.wait(0.2)
           end
         else
@@ -4157,6 +4170,7 @@ local function feedPlanModel(model)
           task.wait(0.15)
           firePromptRaw(pr)
           task.wait(0.5)
+          if type(_G.RB.log) == "function" then _G.RB.log("feed: fired " .. tostring(pr.ActionText) .. " carrying=" .. tostring(plr.Character and plr.Character:GetAttribute("Carrying"))) end
         end
       else
         task.wait(0.4)
@@ -4250,7 +4264,7 @@ local function gearMain()
         ensureHotbar()
       end
     end
-    if _G.RB_CFG_BASE_BUILD ~= false then pcall(ensureBaseStations) end
+    if _G.RB_CFG_BASE_BUILD ~= false and not _G.RB_T_base_build then pcall(ensureBaseStations) end
     local blockTierLoop = false
     if t == "Tier 4" then
       if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: ensuring CrystalPickaxe (auto-upgrade Blacksmith) + recipe mats") end
