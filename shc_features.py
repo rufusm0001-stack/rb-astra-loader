@@ -430,6 +430,91 @@ log("anti-afk on")
 """,
     onDisable=r"""stopConn("RB_C_antiafk") stopTask("RB_T_antiafk") log("anti-afk off")""")
 
+# ---------------------------------------------------------------- AUTO HEAL
+HEAL_ORDER = '{"Ramen","CookedMeat","Apple","Berries","CactusFruit","RawMeat"}'
+HEAL_DO = r"""
+local function foodList()
+  local order = %s
+  local c = char()
+  local m = c and c:FindFirstChild("SHC_Materials")
+  if not m then return nil end
+  for _, id in ipairs(order) do
+    if (m:GetAttribute(id) or 0) > 0 then return id, c end
+  end
+  return nil, c
+end
+""" % HEAL_ORDER
+section("sec_heal", "PLAYER", "Auto heal")
+add(id="auto_heal", type="toggle", tab="PLAYER", label="Auto heal (eat best food)",
+    description="Loop: if HP below the HP % slider or Hunger below the hunger slider, uses the best food in "
+                "SHC_Materials via VillageAction('use', nil, foodId). Logs the server reply.", default=False,
+    onEnable=HEAL_DO + r"""
+stopTask("RB_T_autoheal")
+_G.RB_T_autoheal = task.spawn(function()
+  while true do
+    local ok, e = pcall(function()
+      local c = char() local h = hum()
+      if not c or not h then return end
+      local frac = h.Health / math.max(h.MaxHealth, 1)
+      local hpThresh = clamp(num(_G.RB_CFG_HEAL_HP, 60), 5, 100) / 100
+      local hunger = tonumber(c:GetAttribute("Hunger")) or 100
+      local hungerThresh = clamp(num(_G.RB_CFG_HEAL_HUNGER, 40), 0, 100)
+      if frac < hpThresh or hunger < hungerThresh then
+        local id = foodList()
+        if not id then
+          if not _G.RB_HEAL_NOWARN or os.clock() - _G.RB_HEAL_NOWARN > 15 then
+            _G.RB_HEAL_NOWARN = os.clock()
+            log(("autoheal: hp=%d%% hunger=%d no food in bag"):format(math.floor(frac * 100), math.floor(hunger)))
+          end
+          return
+        end
+        local f = remote("VillageAction")
+        if not f then return end
+        local ok2, res, msg = pcall(f.InvokeServer, f, "use", nil, id)
+        log(("autoheal: use %s -> %s %s (hp=%d%% hunger=%d)"):format(id, tostring(ok2 and res), tostring(msg), math.floor(frac * 100), math.floor(hunger)))
+        task.wait(1.2)
+      end
+    end)
+    if not ok then log("autoheal: " .. tostring(e)) task.wait(1) end
+    task.wait(0.6)
+  end
+end)
+log("auto heal on")
+""",
+    onDisable=r"""stopTask("RB_T_autoheal") log("auto heal off")""")
+add(id="heal_hp", type="slider", tab="PLAYER", label="Auto heal: HP threshold (%)", min=5, max=100, step=5, default=60,
+    onChange=r"""_G.RB_CFG_HEAL_HP = clamp(num(_G.RB_LAST_VALUE, 60), 5, 100)""")
+add(id="heal_hunger", type="slider", tab="PLAYER", label="Auto heal: hunger threshold", min=0, max=100, step=5, default=40,
+    onChange=r"""_G.RB_CFG_HEAL_HUNGER = clamp(num(_G.RB_LAST_VALUE, 40), 0, 100)""")
+add(id="eat_now", type="button", tab="PLAYER", label="Eat best food now", onClick=HEAL_DO + r"""
+local id = foodList()
+if not id then log("eat: no food in SHC_Materials (Ramen/CookedMeat/Apple/Berries/CactusFruit/RawMeat)") return end
+local f = remote("VillageAction") if not f then log("VillageAction missing") return end
+local ok, res, msg = pcall(f.InvokeServer, f, "use", nil, id)
+log(("eat: %s -> %s %s"):format(id, tostring(ok and res), tostring(msg)))
+""")
+add(id="heal_hospital", type="button", tab="PLAYER", label="Lie on hospital table",
+    description="Finds the nearest 'Lie down' hospital medical table prompt and fires it.", onClick=r"""
+local best, bd = nil, math.huge
+local r = hrp()
+for _, d in ipairs(workspace:GetDescendants()) do
+  if d:IsA("ProximityPrompt") and d.Enabled then
+    local a = tostring(d.ActionText):lower()
+    local o = tostring(d.ObjectText):lower()
+    if (a:find("lie down") or o:find("medical table") or o:find("hospital")) and not a:find("take down") then
+      local p = promptPos(d)
+      if p and r then local dist = (p - r.Position).Magnitude if dist < bd then best, bd = d, dist end
+      elseif not best then best = d end
+    end
+  end
+end
+if not best then log("no hospital table prompt found") return end
+local pos = promptPos(best)
+if pos then tpTo(pos) task.wait(0.4) end
+firePrompt(best)
+log("hospital: fired " .. tostring(best.ActionText) .. " | " .. tostring(best.ObjectText))
+""")
+
 # ---------------------------------------------------------------- MOVEMENT
 RESET_MOVE = r"""
 stopTask("RB_T_walkspeed") stopTask("RB_T_noclip") stopConn("RB_C_jumpboost") stopConn("RB_C_infjump") stopConn("RB_C_fly") stopConn("RB_T_cfrun")
@@ -655,6 +740,36 @@ local after = invCounts()[pick] or 0
 log(("dupe probe: %s before=%d afterPut=%d afterDoubleTakeout=%d (dup if +%d)"):format(pick, before, mid, after, after - before))
 log("takeA -> " .. tostring(okA and (tostring(okA[1]) .. "|" .. tostring(okA[2]) .. "|" .. tostring(okA[3])) or "nil"))
 log("takeB -> " .. tostring(resB and (tostring(resB[1]) .. "|" .. tostring(resB[2]) .. "|" .. tostring(resB[3])) or "nil"))
+""")
+add(id="dupe_craft_race", type="button", tab="EXPLOIT", label="Dupe probe: double craft race (Rope)",
+    description="If you have >=2 PlantFiber, finds a CraftingTable and fires two Rope crafts at once; logs replies "
+                "and Rope count delta. Diagnostic only.",
+    onClick=r"""
+local va = remote("VillageAction")
+if not va then log("VillageAction missing") return end
+local c = char() local m = c and c:FindFirstChild("SHC_Materials")
+if not m then log("no SHC_Materials") return end
+local fiber = m:GetAttribute("PlantFiber") or 0
+local rope0 = m:GetAttribute("Rope") or 0
+if fiber < 2 then log(("craft race: need >=2 PlantFiber (have %d)"):format(fiber)) return end
+local ct
+for _, d in ipairs(workspace:GetDescendants()) do
+  if d:IsA("Model") and d:GetAttribute("StationType") == "CraftingTable" then ct = d break end
+end
+if not ct then log("no CraftingTable found") return end
+local r = hrp()
+local pos = ct:GetPivot().Position
+if r then tpTo(pos + Vector3.new(0, 0, 5)) end
+task.wait(0.5)
+local a, b
+task.spawn(function() a = table.pack(pcall(va.InvokeServer, va, "craft", ct, "Rope")) end)
+task.spawn(function() b = table.pack(pcall(va.InvokeServer, va, "craft", ct, "Rope")) end)
+task.wait(1.2)
+local rope1 = m:GetAttribute("Rope") or 0
+local fiber1 = m:GetAttribute("PlantFiber") or 0
+log(("craft race: fiber %d->%d rope %d->%d"):format(fiber, fiber1, rope0, rope1))
+log("craftA -> " .. tostring(a and (tostring(a[1]).."|"..tostring(a[2]).."|"..tostring(a[3])) or "nil"))
+log("craftB -> " .. tostring(b and (tostring(b[1]).."|"..tostring(b[2]).."|"..tostring(b[3])) or "nil"))
 """)
 
 # ---------------------------------------------------------------- TELEPORT
