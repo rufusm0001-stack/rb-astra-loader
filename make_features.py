@@ -349,8 +349,10 @@ local function travelTo(dest, speed)
         else
           targetY = gy + 5
         end
-        if targetY > cur.Y + 14 then targetY = cur.Y + 14 end
-        if targetY < cur.Y - 14 then targetY = cur.Y - 14 end
+        local maxDY = 45 * dt
+        local dy = targetY - cur.Y
+        if dy > maxDY then targetY = cur.Y + maxDY elseif dy < -maxDY then targetY = cur.Y - maxDY end
+        if math.abs((gy + 5) - cur.Y) > 25 then nx0, nz0 = cur.X, cur.Z end
       end
       local np = Vector3.new(nx0, targetY, nz0)
       pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
@@ -2616,8 +2618,10 @@ local function travelToPos(dest, speed)
         else
           targetY = gy + 5
         end
-        if targetY > cur.Y + 14 then targetY = cur.Y + 14 end
-        if targetY < cur.Y - 14 then targetY = cur.Y - 14 end
+        local maxDY = 45 * dt
+        local dy = targetY - cur.Y
+        if dy > maxDY then targetY = cur.Y + maxDY elseif dy < -maxDY then targetY = cur.Y - maxDY end
+        if math.abs((gy + 5) - cur.Y) > 25 then nx0, nz0 = cur.X, cur.Z end
       end
       local np = Vector3.new(nx0, targetY, nz0)
       pcall(function() rr.CFrame = CFrame.lookAt(np, np + dir) end)
