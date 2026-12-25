@@ -3787,6 +3787,22 @@ end)
 """,
     onDisable=r"if _G.RB_T_best_armour then pcall(task.cancel, _G.RB_T_best_armour) _G.RB_T_best_armour = nil end")
 
+add(id="base_set", type="button", tab="GEAR", label="Set farm base = my position",
+    description="Records your current position as the base spot; stations (Building Table, Crafting Table, Forge, Blacksmith) are kept/built within 300 studs of it",
+    onClick=COMMON + r"""
+local r = hrp()
+if r then
+  _G.RB_BASE_POS = { x = r.Position.X, y = r.Position.Y, z = r.Position.Z }
+  if type(_G.RB.log) == "function" then _G.RB.log(("base set: %.0f, %.0f, %.0f"):format(r.Position.X, r.Position.Y, r.Position.Z)) end
+else
+  if type(_G.RB.log) == "function" then _G.RB.log("base: no character") end
+end
+""")
+
+add(id="gear_base_build", type="toggle", tab="GEAR", label="Build base stations within 300 studs",
+    description="With gear auto: if Building Table / Crafting Table / Forge / Blacksmith is missing within 300 studs of the base, places the plan and feeds Log/Big Stone/materials automatically", default=True,
+    onEnable=r"_G.RB_CFG_BASE_BUILD = true", onDisable=r"_G.RB_CFG_BASE_BUILD = false")
+
 add(id="gear_auto_tier", type="toggle", tab="GEAR", label="Auto farm + craft selected tier gear",
     description="Gathers raw mats/nodes, smelts ingots, crafts intermediates and the tier items (logs progress; warns if a bench needs upgrading)", default=False,
     onEnable=GEAR_TIERS_CODE + r"""
@@ -3974,6 +3990,174 @@ local function fleeToTownHall()
   end
   return true
 end
+local function findBuildTest()
+  local roots = {}
+  pcall(function() if gethui then roots[#roots + 1] = gethui() end end)
+  pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
+  pcall(function() roots[#roots + 1] = plr:FindFirstChild("PlayerGui") end)
+  local seen = {}
+  for _, rt in ipairs(roots) do
+    if rt then
+      for _, g in ipairs(rt:GetChildren()) do
+        if not seen[g] then
+          seen[g] = true
+          for _, d in ipairs(g:GetDescendants()) do
+            if d:IsA("BindableFunction") and d.Name == "Test" then
+              local ok, res = pcall(function() return d:Invoke("status") end)
+              if ok and type(res) == "string" and res:find("placing=") then return d end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+local function baseVec()
+  local b = _G.RB_BASE_POS
+  if type(b) == "table" and tonumber(b.x) then return Vector3.new(tonumber(b.x), tonumber(b.y), tonumber(b.z)) end
+  local r = root()
+  if r then
+    _G.RB_BASE_POS = { x = r.Position.X, y = r.Position.Y, z = r.Position.Z }
+    return r.Position
+  end
+end
+local function nearStation(prefix, base, radius)
+  local folder = workspace:FindFirstChild("Buildings") or workspace
+  local real, plan, realD = nil, nil, 1e9
+  for _, m in ipairs(folder:GetDescendants()) do
+    if m:IsA("Model") and string.find(string.lower(m.Name), string.lower(prefix), 1, true) then
+      local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+      if part then
+        local d = (part.Position - base).Magnitude
+        if d <= radius then
+          local isPlan = m:GetAttribute("Blueprint") == true or m:GetAttribute("Plan") ~= nil or string.find(string.lower(m.Name), "plan", 1, true) ~= nil
+          if isPlan then
+            if not plan then plan = m end
+          elseif realBuilding(m) then
+            if d < realD then realD = d; real = m end
+          end
+        end
+      end
+    end
+  end
+  return real, plan
+end
+local function placeStation(planKey, base)
+  local tf = findBuildTest()
+  if not tf then return false end
+  do
+    local r0 = root()
+    if not r0 then return false end
+    if (r0.Position - base).Magnitude > 12 then travelToPos(base + Vector3.new(0, 3, 0)) end
+  end
+  pcall(function() tf:Invoke("start", planKey) end)
+  task.wait(0.4)
+  local placed = false
+  for _, d in ipairs({ 8, 11, 14, 6, 17 }) do
+    local r2 = root()
+    if not r2 then break end
+    local ang = (d * 1.7) % 6.283
+    local gp = base + Vector3.new(math.cos(ang), 0, math.sin(ang)) * d
+    local hit = workspace:Raycast(gp + Vector3.new(0, 40, 0), Vector3.new(0, -120, 0))
+    if hit then gp = hit.Position end
+    pcall(function() tf:Invoke("aim", gp) end)
+    task.wait(0.5)
+    local st = select(2, pcall(function() return tf:Invoke("status") end))
+    if type(st) == "string" and st:find("ok=true") then
+      pcall(function() tf:Invoke("click") end)
+      task.wait(1.2)
+      placed = true
+      break
+    end
+    task.wait(0.2)
+  end
+  pcall(function() tf:Invoke("stop") end)
+  return placed
+end
+local function planItemKey(nm)
+  local want = itemNorm(nm)
+  if PN.Items then
+    for k, v in pairs(PN.Items) do
+      if type(v) == "table" and itemNorm(v.name or k) == want then return k end
+    end
+  end
+end
+local function feedPlanModel(model)
+  for pass = 1, 80 do
+    if not model or not model.Parent then return true end
+    local pr, text = nil, ""
+    for _, d in ipairs(model:GetDescendants()) do
+      if d:IsA("ProximityPrompt") and d.Enabled then
+        local at = string.lower(tostring(d.ActionText or ""))
+        if at:find("add materials") or at:find("add log") or at:find("add stone") or at:find("feed") then
+          pr = d
+          text = tostring(d.ObjectText or "")
+          break
+        end
+      end
+    end
+    if not pr then
+      if model:GetAttribute("Blueprint") ~= true then return true end
+      task.wait(0.6)
+    else
+      local need = string.match(text, "needs%s+%d+%s+(.+)$")
+      if not need then need = string.match(text, "needs%s+%d+%s+([^%-]+)") end
+      if need then need = string.gsub(need, "%s+$", "") end
+      local key = need and planItemKey(need) or nil
+      if key then
+        local carry = PN.Items and PN.Items[key] and PN.Items[key].carry == true
+        if carry then
+          local c0 = plr.Character
+          local carrying = c0 and tonumber(c0:GetAttribute("Carrying")) or 0
+          if (carrying or 0) <= 0 then
+            gatherRaw(key)
+            task.wait(0.2)
+          end
+        else
+          if (invCount(key) or 0) <= 0 then
+            ensureItem(key, 0, 1)
+            task.wait(0.2)
+          end
+        end
+        local pp = gpPos(pr)
+        if pp then
+          local r = root()
+          if r and (r.Position - pp).Magnitude > 6 then travelToPos(Vector3.new(pp.X, pp.Y + 2, pp.Z)) end
+          task.wait(0.15)
+          firePromptRaw(pr)
+          task.wait(0.5)
+        end
+      else
+        task.wait(0.4)
+      end
+    end
+  end
+  return model ~= nil and model.Parent ~= nil and model:GetAttribute("Blueprint") ~= true
+end
+local function ensureBaseStations()
+  local base = baseVec()
+  if not base then return end
+  for _, stName in ipairs({ "BuildingTable", "CraftingTable", "Forge", "Blacksmith" }) do
+    local real, plan = nearStation(stName, base, 300)
+    if not real then
+      if plan then
+        if type(_G.RB.log) == "function" then _G.RB.log("base: feeding plan " .. tostring(plan.Name)) end
+        feedPlanModel(plan)
+      else
+        if type(_G.RB.log) == "function" then _G.RB.log("base: no " .. stName .. " within 300 - building it") end
+        if placeStation(stName, base) then
+          local _, newPlan = nearStation(stName, base, 300)
+          if newPlan then feedPlanModel(newPlan) end
+        else
+          if type(_G.RB.log) == "function" then _G.RB.log("base: could not place " .. stName .. " plan (need Building Table GUI)") end
+          return
+        end
+      end
+      local doneReal = nearStation(stName, base, 300)
+      if type(_G.RB.log) == "function" then _G.RB.log("base: " .. stName .. " done=" .. tostring(doneReal ~= nil)) end
+    end
+  end
+end
 local function gearMain()
   local t = tierKey()
   _G.RB_ABORT = false
@@ -4018,6 +4202,7 @@ local function gearMain()
         ensureHotbar()
       end
     end
+    if _G.RB_CFG_BASE_BUILD ~= false then pcall(ensureBaseStations) end
     local blockTierLoop = false
     if t == "Tier 4" then
       if type(_G.RB.log) == "function" then _G.RB.log("tier 4 prep: ensuring CrystalPickaxe (auto-upgrade Blacksmith) + recipe mats") end
