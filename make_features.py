@@ -4050,26 +4050,28 @@ local function placeStation(planKey, base)
     if not r0 then return false end
     if (r0.Position - base).Magnitude > 12 then travelToPos(base + Vector3.new(0, 3, 0)) end
   end
+  pcall(function() tf:Invoke("open") end)
+  task.wait(0.2)
   pcall(function() tf:Invoke("start", planKey) end)
   task.wait(0.4)
   local placed = false
-  for _, d in ipairs({ 8, 11, 14, 6, 17 }) do
-    local r2 = root()
-    if not r2 then break end
-    local ang = (d * 1.7) % 6.283
-    local gp = base + Vector3.new(math.cos(ang), 0, math.sin(ang)) * d
-    local hit = workspace:Raycast(gp + Vector3.new(0, 40, 0), Vector3.new(0, -120, 0))
-    if hit then gp = hit.Position end
-    pcall(function() tf:Invoke("aim", gp) end)
-    task.wait(0.5)
-    local st = select(2, pcall(function() return tf:Invoke("status") end))
-    if type(st) == "string" and st:find("ok=true") then
-      pcall(function() tf:Invoke("click") end)
-      task.wait(1.2)
-      placed = true
-      break
+  for _, d in ipairs({ 10, 14, 20, 8, 6, 24 }) do
+    for a = 0, 7 do
+      local ang = a * 0.785
+      local gp = base + Vector3.new(math.cos(ang), 0, math.sin(ang)) * d
+      local hit = workspace:Raycast(gp + Vector3.new(0, 60, 0), Vector3.new(0, -200, 0))
+      if hit then gp = hit.Position end
+      pcall(function() tf:Invoke("aim", gp) end)
+      task.wait(0.38)
+      local st = select(2, pcall(function() return tf:Invoke("status") end))
+      if type(st) == "string" and st:find("ok=true") then
+        pcall(function() tf:Invoke("click") end)
+        task.wait(1.2)
+        placed = true
+        break
+      end
     end
-    task.wait(0.2)
+    if placed then break end
   end
   pcall(function() tf:Invoke("stop") end)
   return placed
