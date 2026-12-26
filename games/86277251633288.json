@@ -1,0 +1,532 @@
+[
+ {
+  "id": "sec_visuals",
+  "type": "section",
+  "tab": "ESP",
+  "label": "Visuals"
+ },
+ {
+  "id": "esp_master",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "ESP master",
+  "default": false,
+  "description": "Draw ESP for enemy players (box, glow, name, health, distance)",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_esp then pcall(task.cancel, _G.RB_T_esp) _G.RB_T_esp = nil end\nlocal CAN_DRAW = type(Drawing) == \"table\"\nlocal objs = {}\nlocal hls = {}\nlocal function setv(o, v)\n  if o and o.Visible ~= v then pcall(function() o.Visible = v end) end\nend\nlocal function clearObj(o)\n  if not o then return end\n  setv(o.box, false) setv(o.fill, false) setv(o.name, false) setv(o.hpbg, false) setv(o.hp, false) setv(o.dist, false)\nend\nlocal function newObj()\n  local o = {}\n  if CAN_DRAW then\n    o.box = Drawing.new(\"Square\") o.box.Thickness = 1.5 o.box.Filled = false\n    o.fill = Drawing.new(\"Square\") o.fill.Filled = true o.fill.Thickness = 0\n    o.name = Drawing.new(\"Text\") o.name.Center = true o.name.Outline = true\n    o.dist = Drawing.new(\"Text\") o.dist.Center = true o.dist.Outline = true\n    o.hpbg = Drawing.new(\"Square\") o.hpbg.Filled = true o.hpbg.Thickness = 0\n    o.hp = Drawing.new(\"Square\") o.hp.Filled = true o.hp.Thickness = 0\n  end\n  return o\nend\n_G.RB_T_esp = task.spawn(function()\n  while true do\n    task.wait()\n    local c = workspace.CurrentCamera\n    local alive = {}\n    local teamCheck = cfg(\"ESP_TEAMCHECK\", true) ~= false\n    local maxd = tonumber(cfg(\"ESP_MAXDIST\", 900)) or 900\n    local boxOn = cfg(\"ESP_BOXES\", true) ~= false\n    local corner = cfg(\"ESP_CORNER\", true) ~= false\n    local boxCol = col(cfg(\"ESP_BOX_COLOR\", \"Cyan\"))\n    local boxAlpha = (tonumber(cfg(\"ESP_BOX_OPACITY\", 100)) or 100) / 100\n    local fillOn = cfg(\"ESP_FILL\", false) == true\n    local fillAlpha = (tonumber(cfg(\"ESP_FILL_OPACITY\", 15)) or 15) / 100\n    local glowOn = cfg(\"ESP_GLOW\", true) ~= false\n    local glowCol = col(cfg(\"ESP_GLOW_COLOR\", \"Cyan\"))\n    local glowAlpha = (tonumber(cfg(\"ESP_GLOW_OPACITY\", 45)) or 45) / 100\n    local textOn = cfg(\"ESP_TEXT\", true) ~= false\n    local nameOn = cfg(\"ESP_NAME\", true) ~= false\n    local hpOn = cfg(\"ESP_HEALTH\", true) ~= false\n    local distOn = cfg(\"ESP_DISTANCE\", true) ~= false\n    local textCol = col(cfg(\"ESP_TEXT_COLOR\", \"White\"))\n    local textSize = tonumber(cfg(\"ESP_TEXT_SIZE\", 13)) or 13\n    if c then\n      for _, t in ipairs(targets(teamCheck)) do\n        local hrp = t.hrp\n        local dist = (hrp.Position - c.CFrame.Position).Magnitude\n        if dist <= maxd then\n          local head = t.char:FindFirstChild(\"Head\")\n          local topP = (head and head.Position or hrp.Position) + Vector3.new(0, 0.6, 0)\n          local botP = hrp.Position - Vector3.new(0, 3, 0)\n          local sTop = w2s(topP)\n          local sBot = w2s(botP)\n          if sTop and sBot then\n            local h = math.abs(sBot.Y - sTop.Y)\n            local w = math.max(10, h * 0.55)\n            local x = sTop.X - w * 0.5\n            local y = math.min(sTop.Y, sBot.Y)\n            local o = objs[t.pl]\n            if not o then o = newObj() objs[t.pl] = o end\n            if boxOn and CAN_DRAW and o.box then\n              o.box.Visible = true\n              o.box.Color = boxCol\n              o.box.Transparency = boxAlpha\n              o.box.Size = Vector2.new(w, h)\n              o.box.Position = Vector2.new(x, y)\n              o.box.Thickness = corner and 2 or 1.5\n            elseif o.box then o.box.Visible = false end\n            if fillOn and CAN_DRAW and o.fill then\n              o.fill.Visible = true\n              o.fill.Color = boxCol\n              o.fill.Transparency = fillAlpha\n              o.fill.Size = Vector2.new(w, h)\n              o.fill.Position = Vector2.new(x, y)\n            elseif o.fill then o.fill.Visible = false end\n            if hpOn and CAN_DRAW and o.hp and o.hpbg then\n              local frac = math.clamp(t.hum.Health / math.max(1, t.hum.MaxHealth), 0, 1)\n              local hh = h * frac\n              o.hpbg.Visible = true\n              o.hpbg.Color = Color3.new(0, 0, 0)\n              o.hpbg.Transparency = 0.6\n              o.hpbg.Size = Vector2.new(4, h)\n              o.hpbg.Position = Vector2.new(x - 7, y)\n              o.hp.Visible = true\n              o.hp.Color = Color3.fromRGB(60, 255, 90)\n              o.hp.Transparency = 0.1\n              o.hp.Size = Vector2.new(4, hh)\n              o.hp.Position = Vector2.new(x - 7, y + (h - hh))\n            else\n              setv(o.hp, false) setv(o.hpbg, false)\n            end\n            if textOn and CAN_DRAW and o.name then\n              o.name.Visible = nameOn\n              o.name.Color = textCol\n              o.name.Size = textSize\n              o.name.Text = t.pl.Name\n              o.name.Position = Vector2.new(sTop.X, y - textSize - 2)\n            elseif o.name then o.name.Visible = false end\n            if textOn and distOn and CAN_DRAW and o.dist then\n              o.dist.Visible = true\n              o.dist.Color = textCol\n              o.dist.Size = math.max(10, textSize - 2)\n              o.dist.Text = string.format(\"%dm\", math.floor(dist))\n              o.dist.Position = Vector2.new(sTop.X, y + h + 2)\n            elseif o.dist then o.dist.Visible = false end\n            alive[t.pl] = true\n            -- glow via Highlight\n            if glowOn then\n              local hl = hls[t.pl]\n              if not hl or hl.Parent ~= t.char then\n                if hl then pcall(function() hl:Destroy() end) end\n                hl = Instance.new(\"Highlight\")\n                hl.Name = \"RB_Glow\"\n                hl.Parent = t.char\n                hls[t.pl] = hl\n              end\n              hl.FillColor = glowCol\n              hl.OutlineColor = glowCol\n              hl.FillTransparency = 1 - glowAlpha\n              hl.OutlineTransparency = 0.1\n              hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop\n              hl.Enabled = true\n            else\n              local hl = hls[t.pl]\n              if hl then pcall(function() hl:Destroy() end) hls[t.pl] = nil end\n            end\n          end\n        end\n      end\n    end\n    for pl, o in pairs(objs) do\n      if not alive[pl] then clearObj(o) end\n    end\n    if not glowOn then\n      for pl, hl in pairs(hls) do pcall(function() hl:Destroy() end) hls[pl] = nil end\n    end\n  end\nend)\n",
+  "onDisable": "\nif _G.RB_T_esp then pcall(task.cancel, _G.RB_T_esp) _G.RB_T_esp = nil end\npcall(function()\n  for _, ch in ipairs(workspace:GetChildren()) do\n    for _, d in ipairs(ch:GetDescendants()) do\n      if d.Name == \"RB_Glow\" and d:IsA(\"Highlight\") then d:Destroy() end\n    end\n  end\n  for _, g in ipairs(game.Players.LocalPlayer.PlayerGui:GetChildren()) do end\nend)\n"
+ },
+ {
+  "id": "esp_teamcheck",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Team check (skip teammates)",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_TEAMCHECK = true",
+  "onDisable": "_G.RB_CFG_ESP_TEAMCHECK = false"
+ },
+ {
+  "id": "esp_maxdist",
+  "type": "slider",
+  "tab": "ESP",
+  "label": "ESP max distance",
+  "min": 100,
+  "max": 2000,
+  "step": 50,
+  "default": 900,
+  "onChange": "_G.RB_CFG_ESP_MAXDIST = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_boxes",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Draw boxes",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_BOXES = true",
+  "onDisable": "_G.RB_CFG_ESP_BOXES = false"
+ },
+ {
+  "id": "esp_corner",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Thicker box outline",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_CORNER = true",
+  "onDisable": "_G.RB_CFG_ESP_CORNER = false"
+ },
+ {
+  "id": "esp_box_color",
+  "type": "dropdown",
+  "tab": "ESP",
+  "label": "Box colour",
+  "default": "Cyan",
+  "options": [
+   "Red",
+   "Green",
+   "Cyan",
+   "Yellow",
+   "Magenta",
+   "White",
+   "Orange",
+   "Blue",
+   "Pink"
+  ],
+  "onChange": "_G.RB_CFG_ESP_BOX_COLOR = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_box_opacity",
+  "type": "slider",
+  "tab": "ESP",
+  "label": "Box opacity",
+  "min": 10,
+  "max": 100,
+  "step": 5,
+  "default": 100,
+  "onChange": "_G.RB_CFG_ESP_BOX_OPACITY = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_fill",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Box fill",
+  "default": false,
+  "onEnable": "_G.RB_CFG_ESP_FILL = true",
+  "onDisable": "_G.RB_CFG_ESP_FILL = false"
+ },
+ {
+  "id": "esp_fill_opacity",
+  "type": "slider",
+  "tab": "ESP",
+  "label": "Fill opacity",
+  "min": 0,
+  "max": 100,
+  "step": 5,
+  "default": 15,
+  "onChange": "_G.RB_CFG_ESP_FILL_OPACITY = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_glow",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Glow (Highlight)",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_GLOW = true",
+  "onDisable": "_G.RB_CFG_ESP_GLOW = false"
+ },
+ {
+  "id": "esp_glow_color",
+  "type": "dropdown",
+  "tab": "ESP",
+  "label": "Glow colour",
+  "default": "Cyan",
+  "options": [
+   "Red",
+   "Green",
+   "Cyan",
+   "Yellow",
+   "Magenta",
+   "White",
+   "Orange",
+   "Blue",
+   "Pink"
+  ],
+  "onChange": "_G.RB_CFG_ESP_GLOW_COLOR = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_glow_opacity",
+  "type": "slider",
+  "tab": "ESP",
+  "label": "Glow strength",
+  "min": 0,
+  "max": 100,
+  "step": 5,
+  "default": 45,
+  "onChange": "_G.RB_CFG_ESP_GLOW_OPACITY = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_text",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Draw text (name/distance)",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_TEXT = true",
+  "onDisable": "_G.RB_CFG_ESP_TEXT = false"
+ },
+ {
+  "id": "esp_name",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Name text",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_NAME = true",
+  "onDisable": "_G.RB_CFG_ESP_NAME = false"
+ },
+ {
+  "id": "esp_health",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Health bar",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_HEALTH = true",
+  "onDisable": "_G.RB_CFG_ESP_HEALTH = false"
+ },
+ {
+  "id": "esp_distance",
+  "type": "toggle",
+  "tab": "ESP",
+  "label": "Distance text",
+  "default": true,
+  "onEnable": "_G.RB_CFG_ESP_DISTANCE = true",
+  "onDisable": "_G.RB_CFG_ESP_DISTANCE = false"
+ },
+ {
+  "id": "esp_text_color",
+  "type": "dropdown",
+  "tab": "ESP",
+  "label": "Text colour",
+  "default": "White",
+  "options": [
+   "Red",
+   "Green",
+   "Cyan",
+   "Yellow",
+   "Magenta",
+   "White",
+   "Orange",
+   "Blue",
+   "Pink"
+  ],
+  "onChange": "_G.RB_CFG_ESP_TEXT_COLOR = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "esp_text_size",
+  "type": "slider",
+  "tab": "ESP",
+  "label": "Text size",
+  "min": 8,
+  "max": 22,
+  "step": 1,
+  "default": 13,
+  "onChange": "_G.RB_CFG_ESP_TEXT_SIZE = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "sec_aimbot",
+  "type": "section",
+  "tab": "COMBAT",
+  "label": "Aimbot"
+ },
+ {
+  "id": "aim_master",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Aimbot",
+  "default": false,
+  "description": "Camera aim lock on nearest enemy inside FOV while aim key is held",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_aim then pcall(task.cancel, _G.RB_T_aim) _G.RB_T_aim = nil end\nif _G.RB_AIM_BIND then pcall(function() RunService:UnbindFromRenderStep(\"rb_aim\") end) end\nlocal circle\nlocal CAN_DRAW = type(Drawing) == \"table\"\nif CAN_DRAW then circle = Drawing.new(\"Circle\") circle.Thickness = 1.5 circle.Filled = false circle.Visible = false end\nlocal function pick()\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local fov = tonumber(cfg(\"AIM_FOV\", 150)) or 150\n  local best, bestd, bestPos = nil, fov, nil\n  for _, t in ipairs(targets(cfg(\"AIM_TEAMCHECK\", true) ~= false)) do\n    local p = posOf(t, tostring(cfg(\"AIM_PART\", \"Head\")))\n    local d = fovDist(p)\n    if d and d < bestd then\n      if cfg(\"AIM_WALLCHECK\", true) == false or visible(c.CFrame.Position, p, t.char) then\n        bestd, best, bestPos = d, t, p\n      end\n    end\n  end\n  return best, bestPos\nend\nlocal function onStep()\n  local c = workspace.CurrentCamera\n  if not c then return end\n  local fov = tonumber(cfg(\"AIM_FOV\", 150)) or 150\n  if circle then\n    circle.Visible = cfg(\"AIM_FOV_CIRCLE\", true) ~= false\n    local vs = c.ViewportSize\n    circle.Position = Vector2.new(vs.X * 0.5, vs.Y * 0.5)\n    circle.Radius = fov\n    circle.Color = col(cfg(\"AIM_FOV_COLOR\", \"White\"))\n  end\n  if keyDown(cfg(\"AIM_KEY\", \"Right Mouse\")) then\n    local t, p = pick()\n    if p then\n      local smooth = tonumber(cfg(\"AIM_SMOOTH\", 25)) or 25\n      local snap = (tonumber(cfg(\"AIM_SNAP\", 100)) or 100) / 100\n      local want = CFrame.lookAt(c.CFrame.Position, p)\n      local alpha = math.clamp((1 - (smooth - 1) / 99), 0.01, 1) * snap\n      c.CFrame = c.CFrame:Lerp(want, alpha)\n    end\n  end\nend\n_G.RB_AIM_BIND = true\nRunService:BindToRenderStep(\"rb_aim\", Enum.RenderPriority.Camera.Value + 1, onStep)\n",
+  "onDisable": "\nif _G.RB_AIM_BIND then pcall(function() RunService:UnbindFromRenderStep(\"rb_aim\") end) _G.RB_AIM_BIND = nil end\n"
+ },
+ {
+  "id": "aim_key",
+  "type": "dropdown",
+  "tab": "COMBAT",
+  "label": "Aim key",
+  "default": "Right Mouse",
+  "options": [
+   "Right Mouse",
+   "Left Mouse",
+   "E",
+   "Q",
+   "C",
+   "Shift"
+  ],
+  "onChange": "_G.RB_CFG_AIM_KEY = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "aim_part",
+  "type": "dropdown",
+  "tab": "COMBAT",
+  "label": "Aim part",
+  "default": "Head",
+  "options": [
+   "Head",
+   "Torso"
+  ],
+  "onChange": "_G.RB_CFG_AIM_PART = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "aim_fov",
+  "type": "slider",
+  "tab": "COMBAT",
+  "label": "Aim FOV radius (px)",
+  "min": 10,
+  "max": 600,
+  "step": 5,
+  "default": 150,
+  "onChange": "_G.RB_CFG_AIM_FOV = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "aim_smooth",
+  "type": "slider",
+  "tab": "COMBAT",
+  "label": "Smoothness (1 fast - 100 slow)",
+  "min": 1,
+  "max": 100,
+  "step": 1,
+  "default": 25,
+  "onChange": "_G.RB_CFG_AIM_SMOOTH = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "aim_snap",
+  "type": "slider",
+  "tab": "COMBAT",
+  "label": "Snap strength %",
+  "min": 1,
+  "max": 100,
+  "step": 1,
+  "default": 100,
+  "onChange": "_G.RB_CFG_AIM_SNAP = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "aim_fov_circle",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Draw FOV circle",
+  "default": true,
+  "onEnable": "_G.RB_CFG_AIM_FOV_CIRCLE = true",
+  "onDisable": "_G.RB_CFG_AIM_FOV_CIRCLE = false"
+ },
+ {
+  "id": "aim_fov_color",
+  "type": "dropdown",
+  "tab": "COMBAT",
+  "label": "FOV circle colour",
+  "default": "White",
+  "options": [
+   "Red",
+   "Green",
+   "Cyan",
+   "Yellow",
+   "Magenta",
+   "White",
+   "Orange",
+   "Blue",
+   "Pink"
+  ],
+  "onChange": "_G.RB_CFG_AIM_FOV_COLOR = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "aim_wallcheck",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Wall check",
+  "default": true,
+  "onEnable": "_G.RB_CFG_AIM_WALLCHECK = true",
+  "onDisable": "_G.RB_CFG_AIM_WALLCHECK = false"
+ },
+ {
+  "id": "aim_teamcheck",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Team check",
+  "default": true,
+  "onEnable": "_G.RB_CFG_AIM_TEAMCHECK = true",
+  "onDisable": "_G.RB_CFG_AIM_TEAMCHECK = false"
+ },
+ {
+  "id": "sec_triggerbot",
+  "type": "section",
+  "tab": "COMBAT",
+  "label": "Triggerbot"
+ },
+ {
+  "id": "trig_master",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Triggerbot",
+  "default": false,
+  "description": "Auto fires the equipped weapon when an enemy is within trigger FOV (optional wall/team checks)",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_trig then pcall(task.cancel, _G.RB_T_trig) _G.RB_T_trig = nil end\n_G.RB_T_trig = task.spawn(function()\n  local last = 0\n  while true do\n    pcall(function()\n      local c = workspace.CurrentCamera\n      local ch = plr.Character\n      if c and ch then\n        local fov = tonumber(cfg(\"TRIG_FOV\", 30)) or 30\n        local hitT = nil\n        for _, t in ipairs(targets(cfg(\"TRIG_TEAMCHECK\", true) ~= false)) do\n          local p = posOf(t, \"Head\")\n          local d = fovDist(p)\n          if d and d <= fov then\n            if cfg(\"TRIG_WALLCHECK\", true) == false or visible(c.CFrame.Position, p, t.char) then\n              hitT = t\n              break\n            end\n          end\n        end\n        if hitT then\n          local delay = (tonumber(cfg(\"TRIG_DELAY\", 60)) or 60) / 1000\n          if os.clock() - last >= delay then\n            local tool = ch:FindFirstChildOfClass(\"Tool\")\n            if tool then\n              last = os.clock()\n              pcall(function() tool:Activate() end)\n            end\n          end\n        end\n      end\n    end)\n    task.wait()\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_trig then pcall(task.cancel, _G.RB_T_trig) _G.RB_T_trig = nil end"
+ },
+ {
+  "id": "trig_fov",
+  "type": "slider",
+  "tab": "COMBAT",
+  "label": "Trigger FOV radius (px)",
+  "min": 5,
+  "max": 200,
+  "step": 5,
+  "default": 30,
+  "onChange": "_G.RB_CFG_TRIG_FOV = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "trig_delay",
+  "type": "slider",
+  "tab": "COMBAT",
+  "label": "Trigger delay (ms)",
+  "min": 0,
+  "max": 400,
+  "step": 10,
+  "default": 60,
+  "onChange": "_G.RB_CFG_TRIG_DELAY = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "trig_wallcheck",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Trigger wall check",
+  "default": true,
+  "onEnable": "_G.RB_CFG_TRIG_WALLCHECK = true",
+  "onDisable": "_G.RB_CFG_TRIG_WALLCHECK = false"
+ },
+ {
+  "id": "trig_teamcheck",
+  "type": "toggle",
+  "tab": "COMBAT",
+  "label": "Trigger team check",
+  "default": true,
+  "onEnable": "_G.RB_CFG_TRIG_TEAMCHECK = true",
+  "onDisable": "_G.RB_CFG_TRIG_TEAMCHECK = false"
+ },
+ {
+  "id": "sec_silent_aim",
+  "type": "section",
+  "tab": "EXPLOIT",
+  "label": "Silent aim"
+ },
+ {
+  "id": "silent_master",
+  "type": "toggle",
+  "tab": "EXPLOIT",
+  "label": "Silent aim (redirect Fire target)",
+  "default": false,
+  "description": "Hooks WeaponAction:FireServer - the 'Fire' aim point is replaced with the nearest enemy part (server does the raycast from your origin)",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nlocal RS = game:GetService(\"ReplicatedStorage\")\nlocal WA = RS:FindFirstChild(\"WeaponAction\")\nif not WA then if type(_G.RB.log) == \"function\" then _G.RB.log(\"silent: WeaponAction not found\") end return end\nif _G.RB_SILENT_OLD then pcall(function() hookmetamethod(game, \"__namecall\", _G.RB_SILENT_OLD) end) end\nlocal function nearest(teamCheck, maxdist)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local cp = c.CFrame.Position\n  local best, bestd, bestPos = nil, maxdist or 700, nil\n  for _, t in ipairs(targets(teamCheck)) do\n    local p = posOf(t, tostring(cfg(\"SILENT_PART\", \"Head\")))\n    local d = (p - cp).Magnitude\n    if d < bestd then bestd, best, bestPos = d, t, p end\n  end\n  return bestPos\nend\nlocal old\nold = hookmetamethod(game, \"__namecall\", function(self, ...)\n  local method = getnamecallmethod()\n  if method == \"FireServer\" and self == WA and not checkcaller() then\n    local args = table.pack(...)\n    if args[1] and args[2] == \"Fire\" then\n      local p = nearest(cfg(\"SILENT_TEAMCHECK\", true) ~= false, tonumber(cfg(\"SILENT_MAXDIST\", 700)) or 700)\n      if p then args[3] = p end\n      return old(self, table.unpack(args, 1, args.n))\n    end\n  end\n  return old(self, ...)\nend)\n_G.RB_SILENT_OLD = old\nif type(_G.RB.log) == \"function\" then _G.RB.log(\"silent aim hook installed\") end\n",
+  "onDisable": "\nif _G.RB_SILENT_OLD then pcall(function() hookmetamethod(game, \"__namecall\", _G.RB_SILENT_OLD) end) _G.RB_SILENT_OLD = nil end\n"
+ },
+ {
+  "id": "silent_part",
+  "type": "dropdown",
+  "tab": "EXPLOIT",
+  "label": "Silent aim part",
+  "default": "Head",
+  "options": [
+   "Head",
+   "Torso"
+  ],
+  "onChange": "_G.RB_CFG_SILENT_PART = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "silent_maxdist",
+  "type": "slider",
+  "tab": "EXPLOIT",
+  "label": "Silent aim max distance",
+  "min": 100,
+  "max": 1500,
+  "step": 50,
+  "default": 700,
+  "onChange": "_G.RB_CFG_SILENT_MAXDIST = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "silent_teamcheck",
+  "type": "toggle",
+  "tab": "EXPLOIT",
+  "label": "Silent aim team check",
+  "default": true,
+  "onEnable": "_G.RB_CFG_SILENT_TEAMCHECK = true",
+  "onDisable": "_G.RB_CFG_SILENT_TEAMCHECK = false"
+ },
+ {
+  "id": "sec_magic_bullets",
+  "type": "section",
+  "tab": "EXPLOIT",
+  "label": "Magic bullets"
+ },
+ {
+  "id": "magic_master",
+  "type": "toggle",
+  "tab": "EXPLOIT",
+  "label": "Magic bullets (direct Fire at target)",
+  "default": false,
+  "description": "While held LMB with a weapon equipped: sends WeaponAction FireServer directly at the nearest enemy part (uses ShotPattern.getOrigin for the origin)",
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_magic then pcall(task.cancel, _G.RB_T_magic) _G.RB_T_magic = nil end\nlocal RS = game:GetService(\"ReplicatedStorage\")\nlocal WA = RS:FindFirstChild(\"WeaponAction\")\nlocal SP = RS:FindFirstChild(\"ShotPattern\")\nif not WA then if type(_G.RB.log) == \"function\" then _G.RB.log(\"magic: WeaponAction not found\") end return end\n_G.RB_T_magic = task.spawn(function()\n  local last = 0\n  while true do\n    task.wait()\n    pcall(function()\n      if not keyDown(\"Left Mouse\") then return end\n      local ch = plr.Character\n      if not ch then return end\n      local tool = ch:FindFirstChildOfClass(\"Tool\")\n      if not tool then return end\n      local c = workspace.CurrentCamera\n      if not c then return end\n      local maxd = tonumber(cfg(\"MAGIC_MAXDIST\", 700)) or 700\n      local best, bestd, bestPos = nil, maxd, nil\n      for _, t in ipairs(targets(cfg(\"MAGIC_TEAMCHECK\", true) ~= false)) do\n        local p = posOf(t, tostring(cfg(\"MAGIC_PART\", \"Head\")))\n        local d = (p - c.CFrame.Position).Magnitude\n        if d < bestd then bestd, best, bestPos = d, t, p end\n      end\n      if not bestPos then return end\n      if os.clock() - last < 0.08 then return end\n      last = os.clock()\n      local origin = c.CFrame.Position\n      if SP then\n        local ok, o = pcall(function()\n          local hrp = ch:FindFirstChild(\"HumanoidRootPart\")\n          local hum = ch:FindFirstChildOfClass(\"Humanoid\")\n          return require(SP).getOrigin(tool, hrp, hum)\n        end)\n        if ok and typeof(o) == \"Vector3\" then origin = o end\n      end\n      WA:FireServer(tool, \"Fire\", bestPos, origin)\n    end)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_magic then pcall(task.cancel, _G.RB_T_magic) _G.RB_T_magic = nil end"
+ },
+ {
+  "id": "magic_part",
+  "type": "dropdown",
+  "tab": "EXPLOIT",
+  "label": "Magic aim part",
+  "default": "Head",
+  "options": [
+   "Head",
+   "Torso"
+  ],
+  "onChange": "_G.RB_CFG_MAGIC_PART = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "magic_maxdist",
+  "type": "slider",
+  "tab": "EXPLOIT",
+  "label": "Magic max distance",
+  "min": 100,
+  "max": 2000,
+  "step": 50,
+  "default": 700,
+  "onChange": "_G.RB_CFG_MAGIC_MAXDIST = _G.RB_LAST_VALUE"
+ },
+ {
+  "id": "magic_teamcheck",
+  "type": "toggle",
+  "tab": "EXPLOIT",
+  "label": "Magic team check",
+  "default": true,
+  "onEnable": "_G.RB_CFG_MAGIC_TEAMCHECK = true",
+  "onDisable": "_G.RB_CFG_MAGIC_TEAMCHECK = false"
+ },
+ {
+  "id": "sec_glitches",
+  "type": "section",
+  "tab": "MOVEMENT",
+  "label": "Glitches"
+ },
+ {
+  "id": "mv_speed",
+  "type": "slider",
+  "tab": "MOVEMENT",
+  "label": "Walk speed",
+  "min": 16,
+  "max": 250,
+  "step": 2,
+  "default": 16,
+  "onChange": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_speed then pcall(task.cancel, _G.RB_T_speed) _G.RB_T_speed = nil end\nlocal spd = tonumber(_G.RB_LAST_VALUE) or 16\nif spd <= 16 then return end\n_G.RB_T_speed = task.spawn(function()\n  while true do\n    local ch = plr.Character\n    local h = ch and ch:FindFirstChildOfClass(\"Humanoid\")\n    if h then h.WalkSpeed = spd end\n    task.wait(0.15)\n  end\nend)\n"
+ },
+ {
+  "id": "mv_jump",
+  "type": "slider",
+  "tab": "MOVEMENT",
+  "label": "Jump power",
+  "min": 50,
+  "max": 400,
+  "step": 5,
+  "default": 50,
+  "onChange": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_jump then pcall(task.cancel, _G.RB_T_jump) _G.RB_T_jump = nil end\nlocal jp = tonumber(_G.RB_LAST_VALUE) or 50\nif jp <= 50 then return end\n_G.RB_T_jump = task.spawn(function()\n  while true do\n    local ch = plr.Character\n    local h = ch and ch:FindFirstChildOfClass(\"Humanoid\")\n    if h then\n      h.UseJumpPower = true\n      h.JumpPower = jp\n    end\n    task.wait(0.15)\n  end\nend)\n"
+ },
+ {
+  "id": "mv_infjump",
+  "type": "toggle",
+  "tab": "MOVEMENT",
+  "label": "Infinite jump",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_infjump then pcall(task.cancel, _G.RB_T_infjump) _G.RB_T_infjump = nil end\n_G.RB_T_infjump = task.spawn(function()\n  while true do\n    local ch = plr.Character\n    local h = ch and ch:FindFirstChildOfClass(\"Humanoid\")\n    if h and h:GetState() ~= Enum.HumanoidStateType.Jumping and keyDown(\"Shift\") then\n      pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end)\n    end\n    task.wait(0.05)\n  end\nend)\n",
+  "onDisable": "if _G.RB_T_infjump then pcall(task.cancel, _G.RB_T_infjump) _G.RB_T_infjump = nil end"
+ },
+ {
+  "id": "mv_noclip",
+  "type": "toggle",
+  "tab": "MOVEMENT",
+  "label": "Noclip",
+  "default": false,
+  "onEnable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_noclip then pcall(task.cancel, _G.RB_T_noclip) _G.RB_T_noclip = nil end\n_G.RB_T_noclip = task.spawn(function()\n  while true do\n    local ch = plr.Character\n    if ch then\n      for _, p in ipairs(ch:GetDescendants()) do\n        if p:IsA(\"BasePart\") and p.CanCollide then p.CanCollide = false end\n      end\n    end\n    task.wait(0.1)\n  end\nend)\n",
+  "onDisable": "\nlocal plr = game:GetService(\"Players\").LocalPlayer\nlocal Players = game:GetService(\"Players\")\nlocal RunService = game:GetService(\"RunService\")\nlocal UIS = game:GetService(\"UserInputService\")\nlocal COLORS = {\n  Red = Color3.fromRGB(255, 60, 60), Green = Color3.fromRGB(60, 255, 90), Cyan = Color3.fromRGB(0, 220, 255),\n  Yellow = Color3.fromRGB(255, 230, 60), Magenta = Color3.fromRGB(255, 60, 255), White = Color3.fromRGB(255, 255, 255),\n  Orange = Color3.fromRGB(255, 150, 40), Blue = Color3.fromRGB(70, 130, 255), Pink = Color3.fromRGB(255, 120, 180),\n}\nlocal function col(name, def)\n  return COLORS[tostring(name or \"\")] or COLORS[def or \"Cyan\"]\nend\nlocal function cfg(name, def)\n  local v = _G[\"RB_CFG_\" .. name]\n  if v == nil then return def end\n  return v\nend\nlocal keyMap = {\n  [\"Right Mouse\"] = Enum.UserInputType.MouseButton2, [\"Left Mouse\"] = Enum.UserInputType.MouseButton1,\n  [\"E\"] = Enum.KeyCode.E, [\"Q\"] = Enum.KeyCode.Q, [\"C\"] = Enum.KeyCode.C, [\"Shift\"] = Enum.KeyCode.LeftShift,\n}\nlocal held = {}\nUIS.InputBegan:Connect(function(i) held[i.UserInputType] = true held[i.KeyCode] = true end)\nUIS.InputEnded:Connect(function(i) held[i.UserInputType] = false held[i.KeyCode] = false end)\nlocal function keyDown(name)\n  local k = keyMap[tostring(name or \"\")]\n  if not k then return false end\n  return held[k] == true\nend\nlocal function cam() return workspace.CurrentCamera end\nlocal function targets(teamCheck)\n  local out = {}\n  for _, p in ipairs(Players:GetPlayers()) do\n    if p ~= plr and p.Character then\n      local hum = p.Character:FindFirstChildOfClass(\"Humanoid\")\n      local hrp = p.Character:FindFirstChild(\"HumanoidRootPart\")\n      if hum and hum.Health > 0 and hrp then\n        local skip = false\n        if teamCheck and plr.Team and p.Team and plr.Team == p.Team then skip = true end\n        if not skip then out[#out + 1] = { pl = p, char = p.Character, hum = hum, hrp = hrp } end\n      end\n    end\n  end\n  return out\nend\nlocal function posOf(t, which)\n  local c = t.char\n  local part\n  if which == \"Torso\" then part = c:FindFirstChild(\"UpperTorso\") or c:FindFirstChild(\"Torso\") or t.hrp\n  else part = c:FindFirstChild(\"Head\") or t.hrp end\n  return part and part.Position or t.hrp.Position\nend\nlocal function visible(from, to, char)\n  local params = RaycastParams.new()\n  params.FilterType = Enum.RaycastFilterType.Exclude\n  params.FilterDescendantsInstances = { plr.Character, char, workspace.CurrentCamera }\n  local d = to - from\n  local hit = workspace:Raycast(from, d, params)\n  return hit == nil or hit.Instance:IsDescendantOf(char) or hit.Distance >= d.Magnitude - 1\nend\nlocal function w2s(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local v, on = c:WorldToViewportPoint(p)\n  if not on then return nil end\n  return Vector2.new(v.X, v.Y), v.Z\nend\nlocal function fovDist(p)\n  local c = workspace.CurrentCamera\n  if not c then return nil end\n  local s = w2s(p)\n  if not s then return nil end\n  local vs = c.ViewportSize\n  return (s - Vector2.new(vs.X * 0.5, vs.Y * 0.5)).Magnitude\nend\nlocal function toolOf()\n  local c = plr.Character\n  if not c then return nil end\n  return c:FindFirstChildOfClass(\"Tool\") or (plr:FindFirstChildOfClass(\"Backpack\") and plr.Backpack:FindFirstChildOfClass(\"Tool\"))\nend\n\nif _G.RB_T_noclip then pcall(task.cancel, _G.RB_T_noclip) _G.RB_T_noclip = nil end\nlocal ch = plr.Character\nif ch then\n  for _, p in ipairs(ch:GetDescendants()) do\n    if p:IsA(\"BasePart\") then p.CanCollide = true end\n  end\nend\n"
+ }
+]
